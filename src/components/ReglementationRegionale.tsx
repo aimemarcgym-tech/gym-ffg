@@ -3,13 +3,15 @@
 import { useState, type ReactNode } from "react";
 import ContactsRegionaux from "@/components/ContactsRegionaux";
 import GeneralitesNationales from "@/components/GeneralitesNationales";
+import MaterielFederal from "@/components/MaterielFederal";
 import { onglets, ongletBouton } from "@/lib/styles";
 
 // Documents du comité régional Île-de-France 2026/2027 : montées ou changements d'équipes, gestion des compétitions, procédures d'engagement.
-type Page = "nationales" | "montees" | "gestion" | "engagements" | "contacts";
+type Page = "nationales" | "materiel" | "montees" | "gestion" | "engagements" | "contacts";
 
 const PAGES: { id: Page; label: string }[] = [
   { id: "nationales", label: "Compétitions nationales" },
+  { id: "materiel", label: "Matériel (Fédéral)" },
   { id: "montees", label: "Montées et changements d’équipes" },
   { id: "gestion", label: "Gestion des compétitions" },
   { id: "engagements", label: "Engagements et forfaits" },
@@ -437,6 +439,7 @@ export default function ReglementationRegionale() {
         ))}
       </div>
       {page === "nationales" && <GeneralitesNationales />}
+      {page === "materiel" && <MaterielFederal />}
       {page === "montees" && <Montees />}
       {page === "gestion" && <Gestion />}
       {page === "engagements" && <Engagements />}

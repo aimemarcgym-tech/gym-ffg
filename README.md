@@ -35,6 +35,10 @@ The easiest way to deploy your Next.js app is to use the [Vercel Platform](https
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
 
+## Généralités : onglet « Matériel (Fédéral) »
+
+`src/components/MaterielFederal.tsx`, affiché par `ReglementationRegionale.tsx` : hauteurs des agrès du niveau de pratique Fédéral (saut : table à 1,25 m ; barres asymétriques : barre supérieure 2,55 m, inférieure 1,75 m, écartement 1,81 m ; poutre : 1,25 m ; tolérance ± 1 cm), tapis et aires, tremplins. Source : règlement technique GAM-GAF 2026-2027 p. 68 (valeurs lues sur un schéma, qui ne distingue pas A, A2, A3 et B) et brochure des programmes FFGym 2026-2027 (qui renvoie à ce règlement pour le Fédéral A). La brochure technique régionale CRIFGYM ne contient aucune mesure.
+
 ## Anciens navigateurs (Safari d'un vieux Mac)
 
 Tailwind v4 écrit tout son CSS dans des `@layer`, que les Safari d'avant 15.4 ignorent : sur un vieux Mac (Safari 12 à 14), le texte s'affichait sans aucune mise en forme. `postcss.config.mjs` passe donc le CSS dans `postcss-preset-env` après Tailwind (cibles : Safari et iOS ≥ 12, Chrome, Firefox et Edge ≥ 90), qui aplatit les couches. Le résultat n'a plus de `@layer`. Vérifié : le CSS généré et l'affichage dans Edge. Non vérifié sur un vrai vieux Safari ; le JavaScript (Next 16, React 19) vise des navigateurs récents et peut encore poser problème sur un Safari très ancien.
