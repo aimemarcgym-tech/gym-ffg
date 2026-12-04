@@ -21,6 +21,7 @@ const COMPETITION = [
 const ENTRAINEMENT = [
   { href: "/entrainement/programme", label: "Programme technique" },
   { href: "/entrainement/physique", label: "Programme physique" },
+  { href: "https://coach-studio.app/?accueil", label: "Coach Studio", externe: true },
 ];
 const MEDIA = [
   { href: "/media/photos", label: "Photos" },

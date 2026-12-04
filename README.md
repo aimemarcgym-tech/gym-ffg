@@ -35,9 +35,9 @@ The easiest way to deploy your Next.js app is to use the [Vercel Platform](https
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
 
-## Menu Média : lien Salto-clip
+## Liens extérieurs dans les menus
 
-Le menu « Média » de la barre de navigation (`src/components/NavBar.tsx`) contient Photos, Vidéos et un lien « Salto-clip ↗ » vers `https://saltoclip.app/#/`, un site extérieur qui s'ouvre dans un nouvel onglet.
+Dans la barre de navigation (`src/components/NavBar.tsx`), le menu « Média » contient « Salto-clip ↗ » (`https://saltoclip.app/#/`) et le menu « Entraînement » « Coach Studio ↗ » (`https://coach-studio.app/?accueil`). Ce sont des sites extérieurs : ils s'ouvrent dans un nouvel onglet (`externe: true` dans la liste du menu).
 
 ## Généralités : onglet « Matériel (Fédéral) »
 
