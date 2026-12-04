@@ -35,6 +35,10 @@ The easiest way to deploy your Next.js app is to use the [Vercel Platform](https
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
 
+## Menu Média : lien Salto-clip
+
+Le menu « Média » de la barre de navigation (`src/components/NavBar.tsx`) contient Photos, Vidéos et un lien « Salto-clip ↗ » vers `https://saltoclip.app/#/`, un site extérieur qui s'ouvre dans un nouvel onglet.
+
 ## Généralités : onglet « Matériel (Fédéral) »
 
 `src/components/MaterielFederal.tsx`, affiché par `ReglementationRegionale.tsx` : hauteurs des agrès du niveau de pratique Fédéral (saut : table à 1,25 m ; barres asymétriques : barre supérieure 2,55 m, inférieure 1,75 m, écartement 1,81 m ; poutre : 1,25 m ; tolérance ± 1 cm), tapis et aires, tremplins. Source : règlement technique GAM-GAF 2026-2027 p. 68 (valeurs lues sur un schéma, qui ne distingue pas A, A2, A3 et B) et brochure des programmes FFGym 2026-2027 (qui renvoie à ce règlement pour le Fédéral A). La brochure technique régionale CRIFGYM ne contient aucune mesure.

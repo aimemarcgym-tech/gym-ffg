@@ -25,6 +25,8 @@ const ENTRAINEMENT = [
 const MEDIA = [
   { href: "/media/photos", label: "Photos" },
   { href: "/media/videos", label: "Vidéos" },
+  // Site extérieur à l'application : il s'ouvre dans un nouvel onglet.
+  { href: "https://saltoclip.app/#/", label: "Salto-clip", externe: true },
 ];
 const FIN = [{ href: "/sauvegarde", label: "Sauvegarde" }];
 
@@ -57,7 +59,7 @@ function Menu({
   pathname: string;
   label: string;
   basePath: string;
-  items: { href: string; label: string }[];
+  items: { href: string; label: string; externe?: boolean }[];
 }) {
   const [ouvert, setOuvert] = useState(false);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
@@ -129,19 +131,29 @@ function Menu({
           style={{ left: pos.left, top: pos.top }}
           className="fixed z-50 min-w-[12rem] rounded-lg border border-border-strong bg-surface-alt py-1 shadow-lg"
         >
-          {items.map((i) => (
-            <Link
-              key={i.href}
-              href={i.href + "/"}
-              className={`block px-4 py-2 text-sm transition-colors ${
-                pathname.startsWith(i.href)
-                  ? "font-semibold text-white"
-                  : "text-muted hover:bg-surface hover:text-foreground"
-              }`}
-            >
-              {i.label}
-            </Link>
-          ))}
+          {items.map((i) => {
+            const classe = `block px-4 py-2 text-sm transition-colors ${
+              pathname.startsWith(i.href)
+                ? "font-semibold text-white"
+                : "text-muted hover:bg-surface hover:text-foreground"
+            }`;
+            return i.externe ? (
+              <a
+                key={i.href}
+                href={i.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setOuvert(false)}
+                className={classe}
+              >
+                {i.label} <span aria-hidden="true">↗</span>
+              </a>
+            ) : (
+              <Link key={i.href} href={i.href + "/"} className={classe}>
+                {i.label}
+              </Link>
+            );
+          })}
         </div>
       )}
     </div>
