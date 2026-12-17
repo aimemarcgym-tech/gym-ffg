@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { getAppels, getClubs, getEquipes, getGymnastes, noterPresence, supprimerAppel, type Appel, type Club, type Equipe, type Gymnaste, type Presence } from "@/lib/data";
 import { getNiveau } from "@/regulation/loader";
+import ChoixDate from "@/components/ChoixDate";
 import { couleurEquipe, panneau, titrePanneau, titreSection, vide } from "@/lib/styles";
 
 const CLE_SELECTION = "ffg:appel-equipes";
@@ -144,19 +145,12 @@ export default function FaireAppel() {
             <label className="text-sm text-muted" htmlFor="date-appel">
               Entraînement du
             </label>
-            <input
-              id="date-appel"
-              type="date"
-              value={date}
-              onChange={(e) => e.target.value && setDate(e.target.value)}
-              className="rounded border border-border-strong bg-surface-alt px-2 py-1.5 text-sm text-foreground focus:border-accent-solid focus:outline-none"
-            />
+            <ChoixDate id="date-appel" valeur={date} onChange={setDate} marques={new Set(appels.filter((a) => choisies.includes(a.equipeId)).map((a) => a.date))} />
             {date !== aujourdHui() && (
               <button type="button" onClick={() => setDate(aujourdHui())} className="text-xs text-muted underline hover:text-foreground">
                 Revenir à aujourd’hui
               </button>
             )}
-            <span className="text-sm text-foreground first-letter:uppercase">{dateLisible(date)}</span>
           </div>
         </section>
       )}
