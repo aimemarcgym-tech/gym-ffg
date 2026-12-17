@@ -134,6 +134,26 @@ function Visionneuse({ liste, index, onIndex, onFermer, onSupprime }: { liste: E
   const avant = index > 0;
   const apres = index < liste.length - 1;
 
+  // Bouton retour du téléphone : l'aperçu ajoute une étape à l'historique, le retour le ferme et on reste sur la page Licences.
+  // Fermé autrement (Fermer, Échap, clic à côté), l'étape est retirée pour que le retour suivant quitte bien la page.
+  const fermerParRetour = useRef(onFermer);
+  useEffect(() => {
+    fermerParRetour.current = onFermer;
+  }, [onFermer]);
+  useEffect(() => {
+    let etape = true;
+    window.history.pushState({ ...window.history.state, ffgVisionneuse: true }, "");
+    const retour = () => {
+      etape = false;
+      fermerParRetour.current();
+    };
+    window.addEventListener("popstate", retour);
+    return () => {
+      window.removeEventListener("popstate", retour);
+      if (etape) window.history.back();
+    };
+  }, []);
+
   useEffect(() => {
     // Sur un écran tactile, le cadre PDF capterait le doigt et bloquerait le défilement.
     // eslint-disable-next-line react-hooks/set-state-in-effect
