@@ -3,7 +3,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useDialogues } from "@/components/Dialogues";
-import ChoixDate from "@/components/ChoixDate";
 import { capturerPages, nomFichierPdf, pdfDepuisImages, telecharger } from "@/lib/pdf-mouvements";
 import { getNiveau } from "@/regulation/loader";
 import type { Appel, Equipe, Gymnaste, Presence } from "@/lib/data";
@@ -28,7 +27,6 @@ const dateCourte = (d: string) => {
     date: dt.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" }),
   };
 };
-const dateLongue = (d: string) => new Date(d + "T00:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
 
 interface PageEquipe {
   equipe: Equipe;
@@ -141,10 +139,9 @@ function Feuille({ pages, periode, onPret }: { pages: PageEquipe[]; periode: str
   );
 }
 
-export default function ExportAppelPdf({ equipes, membres, appels }: { equipes: Equipe[]; membres: (e: Equipe) => Gymnaste[]; appels: Appel[] }) {
+// Le bouton exporte la période affichée dans le bilan (du / au vides = sans limite).
+export default function ExportAppelPdf({ equipes, membres, appels, du, au, periode }: { equipes: Equipe[]; membres: (e: Equipe) => Gymnaste[]; appels: Appel[]; du: string; au: string; periode: string }) {
   const { informer } = useDialogues();
-  const [du, setDu] = useState("");
-  const [au, setAu] = useState("");
   const [feuille, setFeuille] = useState<{ pages: PageEquipe[]; periode: string; n: number } | null>(null);
 
   function lancer() {
@@ -157,17 +154,13 @@ export default function ExportAppelPdf({ equipes, membres, appels }: { equipes: 
       if (morceaux.length === 0) morceaux.push([]);
       return morceaux.map((morceau, i) => ({ equipe, membres: membres(equipe), dates, morceau, numero: i + 1, total: morceaux.length, appels: ap }));
     });
-    const periode = du && au ? `du ${dateLongue(du)} au ${dateLongue(au)}` : du ? `depuis le ${dateLongue(du)}` : au ? `jusqu’au ${dateLongue(au)}` : "toute la saison";
     setFeuille((f) => ({ pages, periode, n: (f?.n ?? 0) + 1 }));
   }
 
   async function creer(racine: HTMLElement) {
     try {
       const images = await capturerPages(racine);
-      const fr = (d: string) => d.split("-").reverse().join("-");
-      const periode = du && au ? ` - du ${fr(du)} au ${fr(au)}` : du ? ` - depuis le ${fr(du)}` : au ? ` - jusqu'au ${fr(au)}` : "";
-      const nom = `Appel - ${equipes.map((e) => e.nom).join(", ")}${periode}`;
-      telecharger(pdfDepuisImages(images, "paysage"), nomFichierPdf(nom));
+      telecharger(pdfDepuisImages(images, "paysage"), nomFichierPdf(`Appel - ${equipes.map((e) => e.nom).join(", ")} - ${periode}`));
     } catch (e) {
       await informer(`Le PDF n’a pas pu être créé (${e instanceof Error ? e.message : "erreur inconnue"}).`, "PDF");
     } finally {
@@ -176,15 +169,11 @@ export default function ExportAppelPdf({ equipes, membres, appels }: { equipes: 
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <span className="text-xs text-muted">Période :</span>
-      <ChoixDate valeur={du} onChange={setDu} optionnel petit vide="Début" />
-      <span className="text-xs text-muted">au</span>
-      <ChoixDate valeur={au} onChange={setAu} optionnel petit vide="Fin" />
+    <>
       <button type="button" onClick={lancer} disabled={!!feuille} className="accent-gradient rounded-lg px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50">
         {feuille ? "Création du PDF…" : "Télécharger en PDF"}
       </button>
       {feuille && createPortal(<Feuille key={feuille.n} pages={feuille.pages} periode={feuille.periode} onPret={creer} />, document.body)}
-    </div>
+    </>
   );
 }
