@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { getAppels, getClubs, getEquipes, getGymnastes, noterPresence, supprimerAppel, type Appel, type Club, type Equipe, type Gymnaste, type Presence } from "@/lib/data";
 import { getNiveau } from "@/regulation/loader";
 import ChoixDate from "@/components/ChoixDate";
+import ExportAppelPdf from "@/components/ExportAppelPdf";
 import { couleurEquipe, panneau, titrePanneau, titreSection, vide } from "@/lib/styles";
 
 const CLE_SELECTION = "ffg:appel-equipes";
@@ -213,7 +214,10 @@ export default function FaireAppel() {
 
       {selection.length > 0 && (
         <section>
-          <h2 className={titreSection}>Bilan des présences</h2>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 className={titreSection.replace("mb-4 ", "")}>Bilan des présences</h2>
+            <ExportAppelPdf equipes={selection} membres={membres} appels={appels} />
+          </div>
           <div className="space-y-6">
             {selection.map((e) => {
               const coul = couleurEquipe(e.nom, rang(e));

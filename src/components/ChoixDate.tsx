@@ -35,6 +35,7 @@ export default function ChoixDate({
   id,
   optionnel,
   petit,
+  vide = "Choisir une date",
 }: {
   valeur: string;
   onChange: (d: string) => void;
@@ -42,6 +43,8 @@ export default function ChoixDate({
   id?: string;
   optionnel?: boolean;
   petit?: boolean;
+  // Texte du bouton quand la date est vide.
+  vide?: string;
 }) {
   const [ouvert, setOuvert] = useState(false);
   const [mois, setMois] = useState(() => moisDe(valeur));
@@ -112,7 +115,7 @@ export default function ChoixDate({
           <rect x="2" y="3" width="12" height="11" rx="2" />
           <path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3" strokeLinecap="round" />
         </svg>
-        {valeur ? lisible(valeur, petit) : "Choisir une date"}
+        {valeur ? lisible(valeur, petit) : vide}
       </button>
 
       {ouvert && (
