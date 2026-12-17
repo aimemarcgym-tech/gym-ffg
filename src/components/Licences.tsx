@@ -29,29 +29,63 @@ function useUrl(blob: Blob) {
 
 const extension = (nom: string) => (nom.match(/\.([a-z0-9]+)$/i)?.[1] ?? "fichier").toUpperCase();
 
-function Vignette({ licence, onOuvrir }: { licence: LicenceStockee; onOuvrir: () => void }) {
+// Vignette : un clic l'ouvre en grand ; la croix la supprime, après confirmation sur la vignette même.
+function Vignette({ licence, onOuvrir, onSupprime }: { licence: LicenceStockee; onOuvrir: () => void; onSupprime: () => void }) {
   const url = useUrl(licence.blob);
   const image = estImageAffichable(licence);
+  const [confirme, setConfirme] = useState(false);
   return (
-    <button
-      type="button"
-      onClick={onOuvrir}
-      title={licence.fileName}
-      className="group relative h-14 w-14 shrink-0 overflow-hidden rounded-md border border-border-strong bg-surface-alt hover:border-accent-solid sm:h-16 sm:w-16"
-    >
-      {image && url ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={url} alt={licence.fileName} className="h-full w-full object-cover" />
+    <div className="relative h-14 w-14 shrink-0 sm:h-16 sm:w-16">
+      <button
+        type="button"
+        onClick={onOuvrir}
+        title={licence.fileName}
+        className="group h-full w-full overflow-hidden rounded-md border border-border-strong bg-surface-alt hover:border-accent-solid"
+      >
+        {image && url ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={url} alt={licence.fileName} className="h-full w-full object-cover" />
+        ) : (
+          <span className="flex h-full w-full flex-col items-center justify-center gap-0.5 text-[10px] font-bold text-muted group-hover:text-foreground">
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+              <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+              <path d="M14 3v5h5" />
+            </svg>
+            {extension(licence.fileName)}
+          </span>
+        )}
+      </button>
+      {confirme ? (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-md border border-red-400/60 bg-surface/95 text-[10px] font-semibold">
+          <span className="text-red-300">Supprimer ?</span>
+          <div className="flex gap-1">
+            <button
+              type="button"
+              onClick={async () => {
+                await deleteLicence(licence.id);
+                onSupprime();
+              }}
+              className="rounded bg-red-500/80 px-1.5 py-0.5 text-white hover:bg-red-500"
+            >
+              Oui
+            </button>
+            <button type="button" onClick={() => setConfirme(false)} className="rounded border border-border-strong px-1.5 py-0.5 text-muted hover:text-foreground">
+              Non
+            </button>
+          </div>
+        </div>
       ) : (
-        <span className="flex h-full w-full flex-col items-center justify-center gap-0.5 text-[10px] font-bold text-muted group-hover:text-foreground">
-          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
-            <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
-            <path d="M14 3v5h5" />
-          </svg>
-          {extension(licence.fileName)}
-        </span>
+        <button
+          type="button"
+          onClick={() => setConfirme(true)}
+          title="Supprimer cette licence"
+          aria-label={`Supprimer ${licence.fileName}`}
+          className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full border border-border-strong bg-surface text-xs leading-none text-muted shadow hover:border-red-400 hover:text-red-400"
+        >
+          ×
+        </button>
       )}
-    </button>
+    </div>
   );
 }
 
@@ -155,6 +189,7 @@ function LigneLicences({
   sousTitre?: string;
   licences: LicenceStockee[];
   facultatif?: boolean;
+  // Rechargement après un ajout ou une suppression.
   onAjoute: () => void;
   onOuvrir: (l: LicenceStockee) => void;
 }) {
@@ -195,7 +230,7 @@ function LigneLicences({
       {licences.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {licences.map((l) => (
-            <Vignette key={l.id} licence={l} onOuvrir={() => onOuvrir(l)} />
+            <Vignette key={l.id} licence={l} onOuvrir={() => onOuvrir(l)} onSupprime={onAjoute} />
           ))}
         </div>
       )}
