@@ -8,7 +8,6 @@ import { abonnerEtat, etatSync, type EtatSync } from "@/lib/sync";
 
 const DEBUT = [
   { href: "/", label: "Accueil" },
-  { href: "/appel", label: "Faire l’appel" },
   { href: "/generalites", label: "Généralités" },
 ];
 const COMPETITION = [
@@ -193,6 +192,9 @@ export default function NavBar() {
       />
       <Link href="/table/" className={onglet(pathname.startsWith("/table"))}>
         Table
+      </Link>
+      <Link href="/appel/" className={onglet(pathname.startsWith("/appel"))}>
+        Faire l’appel
       </Link>
       <Menu
         pathname={pathname}
