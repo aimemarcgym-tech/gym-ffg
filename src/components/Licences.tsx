@@ -10,6 +10,8 @@ import { partagerFichiers } from "@/lib/share";
 import { addLicence, deleteLicence, estImageAffichable, FORMATS_LICENCE, sorteDe, toutesLesLicences, type CibleLicence, type SorteDocument } from "@/lib/licences";
 import { cleCible } from "@/lib/resultats";
 import type { LicenceStockee } from "@/lib/idb";
+import type { DocumentPdf } from "@/lib/pdf-licences";
+import { nomFichierPdf, telecharger } from "@/lib/pdf-mouvements";
 import { couleurEquipe, ongletBouton, onglets, vide } from "@/lib/styles";
 
 type Vue = "equipes" | "individuelles";
@@ -397,6 +399,51 @@ function LigneDocuments({ titre, sousTitre, children }: { titre: string; sousTit
   );
 }
 
+// Export PDF d'une équipe (ou des individuelles) : licences, certificats médicaux, ou les deux, un document par page.
+function ExportPdfDocuments({ groupe, licences, certificats, deux }: { groupe: string; licences: DocumentPdf[]; certificats: DocumentPdf[]; deux: DocumentPdf[] }) {
+  const { informer } = useDialogues();
+  const [enCours, setEnCours] = useState<string | null>(null);
+
+  async function exporter(nom: string, documents: DocumentPdf[]) {
+    setEnCours(nom);
+    try {
+      const { pdfDocuments } = await import("@/lib/pdf-licences");
+      const { blob, nonIntegres } = await pdfDocuments(documents, `${nom} – ${groupe}`);
+      telecharger(blob, nomFichierPdf(`${nom} - ${groupe}`));
+      if (nonIntegres.length > 0)
+        await informer(`Ces fichiers n’ont pas pu entrer dans le PDF (une page le signale à leur place) :\n${nonIntegres.map((n) => `• ${n}`).join("\n")}`, "PDF créé");
+    } catch {
+      await informer("La création du PDF a échoué.");
+    } finally {
+      setEnCours(null);
+    }
+  }
+
+  const bouton = "rounded-md border border-border-strong px-2.5 py-1 text-xs font-medium text-foreground hover:border-accent-solid disabled:opacity-40 disabled:hover:border-border-strong";
+  const choix: [string, string, DocumentPdf[]][] = [
+    ["Licences", "Licences", licences],
+    ["Certificats", "Certificats médicaux", certificats],
+    ["Les deux", "Licences et certificats", deux],
+  ];
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      <span className="text-xs text-muted">{enCours ? "Création du PDF…" : "Exporter en PDF :"}</span>
+      {choix.map(([libelle, nom, documents]) => (
+        <button
+          key={libelle}
+          type="button"
+          disabled={enCours !== null || documents.length === 0}
+          onClick={() => exporter(nom, documents)}
+          title={documents.length === 0 ? "Aucun document à exporter" : `${documents.length} document(s)`}
+          className={bouton}
+        >
+          {libelle}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export default function Licences() {
   const [clubs, setClubs] = useState<Club[] | null>(null);
   const [equipes, setEquipes] = useState<Equipe[]>([]);
@@ -491,6 +538,17 @@ export default function Licences() {
   const ouvrir = (groupe: string, titre: string) => (l: LicenceStockee) => {
     const i = (groupes.get(groupe) ?? []).findIndex((x) => x.licence.id === l.id && x.titre === titre);
     setOuverte(i >= 0 ? { groupe, index: i } : null);
+  };
+  // Documents d'un groupe pour l'export PDF : tous ses membres, sans tenir compte de la recherche ni du filtre.
+  const documentsPdf = (membres: Gymnaste[], nomGroupe: string, equipe?: Equipe) => {
+    const groupes = equipe ? de({ genre: "equipe", id: equipe.id }).map((fichier) => ({ fichier, titre: "Toute l’équipe", sousTitre: `${nomGroupe} · Licences` })) : [];
+    const de2 = (g: Gymnaste, sorte: SorteDocument) =>
+      de({ genre: "gymnaste", id: g.id }, sorte).map((fichier) => ({ fichier, titre: nomComplet(g), sousTitre: `${nomGroupe} · ${LIBELLE_SORTE[sorte]}` }));
+    return {
+      licences: [...groupes, ...membres.flatMap((g) => de2(g, "licence"))],
+      certificats: membres.flatMap((g) => de2(g, "certificat")),
+      deux: [...groupes, ...membres.flatMap((g) => [...de2(g, "licence"), ...de2(g, "certificat")])],
+    };
   };
   // Les deux cases d'une gymnaste : licence et certificat médical.
   const casesGymnaste = (g: Gymnaste, groupe: string) => (
@@ -603,6 +661,7 @@ export default function Licences() {
                   </button>
                   {ouvert && (
                   <div className="space-y-2 px-4 pb-4">
+                    <ExportPdfDocuments groupe={`${e.nom} (${nomClub(e.clubId)})`} {...documentsPdf(membres, e.nom, e)} />
                     {montrerEquipe && (
                       <LigneDocuments titre="★ Toute l’équipe" sousTitre="Un fichier groupé, si tu en as un">
                         <CaseDocuments
@@ -632,6 +691,7 @@ export default function Licences() {
           <p className={vide}>Toutes les gymnastes sont dans une équipe : leurs licences sont dans « Par équipe ».</p>
         ) : (
           <section className="space-y-2 rounded-xl border border-border-subtle bg-surface p-4">
+            <ExportPdfDocuments groupe="Individuelles" {...documentsPdf(individuelles, "Individuelle")} />
             {individuelles.filter(garder).map((g) => (
               <LigneDocuments key={g.id} titre={nomComplet(g)} sousTitre={`${nomClub(g.clubId)}${g.anneeNaissance ? ` · née en ${g.anneeNaissance}` : ""}`}>
                 {casesGymnaste(g, "individuelles")}
