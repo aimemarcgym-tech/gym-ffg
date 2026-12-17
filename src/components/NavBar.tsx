@@ -8,6 +8,7 @@ import { abonnerEtat, etatSync, type EtatSync } from "@/lib/sync";
 
 const DEBUT = [
   { href: "/", label: "Accueil" },
+  { href: "/appel", label: "Faire l’appel" },
   { href: "/generalites", label: "Généralités" },
 ];
 const COMPETITION = [

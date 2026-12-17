@@ -105,6 +105,15 @@ export interface Suivi {
   cases: Record<string, EtatSuivi>;
 }
 
+// Appel d'un entraînement : présence de chaque gymnaste d'une équipe à une date. Absent de « presences » = pas encore noté.
+export type Presence = "present" | "retard" | "absent" | "excuse";
+export interface Appel {
+  id: string;
+  equipeId: string;
+  date: string;
+  presences: Record<string, Presence>;
+}
+
 export interface Store {
   clubs: Club[];
   gymnastes: Gymnaste[];
@@ -114,6 +123,7 @@ export interface Store {
   instantanes?: Instantane[];
   seances?: Seance[];
   suivis?: Suivi[];
+  appels?: Appel[];
 }
 
 function sansOrphelins(s: Store): Store {
@@ -127,6 +137,7 @@ function sansOrphelins(s: Store): Store {
     instantanes: (s.instantanes ?? []).filter((i) => ids.has(i.mouvementId)),
     seances: (s.seances ?? []).filter((x) => cibles.has(x.cible.id)),
     suivis: (s.suivis ?? []).filter((x) => cibles.has(x.cible.id)),
+    appels: (s.appels ?? []).filter((x) => cibles.has(x.equipeId)),
   };
 }
 
@@ -625,6 +636,7 @@ export async function remplacerDonnees(s: Partial<Store>): Promise<void> {
     instantanes: s.instantanes ?? [],
     seances: s.seances ?? [],
     suivis: s.suivis ?? [],
+    appels: s.appels ?? [],
   });
 }
 
@@ -720,4 +732,38 @@ export async function updateSeance(
 export async function deleteSeance(id: string): Promise<void> {
   const s = lire();
   ecrire({ ...s, seances: (s.seances ?? []).filter((x) => x.id !== id) });
+}
+
+export async function getAppels(): Promise<Appel[]> {
+  return lire().appels ?? [];
+}
+
+// Note la présence d'une gymnaste à une date dans chacune des équipes indiquées (null = efface la note).
+// Une gymnaste présente dans deux équipes appelées ensemble n'est notée qu'une fois.
+export async function noterPresence(
+  equipeIds: string[],
+  date: string,
+  gymnasteId: string,
+  presence: Presence | null,
+): Promise<void> {
+  const s = lire();
+  let appels = [...(s.appels ?? [])];
+  for (const equipeId of equipeIds) {
+    const i = appels.findIndex((a) => a.equipeId === equipeId && a.date === date);
+    const avant = i >= 0 ? appels[i] : { id: nouvelId(), equipeId, date, presences: {} };
+    const presences = { ...avant.presences };
+    if (presence) presences[gymnasteId] = presence;
+    else delete presences[gymnasteId];
+    const apres = { ...avant, presences };
+    if (i >= 0) appels[i] = apres;
+    else appels.push(apres);
+  }
+  // Un appel vidé de toutes ses notes disparaît.
+  appels = appels.filter((a) => Object.keys(a.presences).length > 0);
+  ecrire({ ...s, appels });
+}
+
+export async function supprimerAppel(equipeId: string, date: string): Promise<void> {
+  const s = lire();
+  ecrire({ ...s, appels: (s.appels ?? []).filter((a) => !(a.equipeId === equipeId && a.date === date)) });
 }

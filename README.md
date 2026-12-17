@@ -35,6 +35,12 @@ The easiest way to deploy your Next.js app is to use the [Vercel Platform](https
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
 
+## Faire l'appel
+
+Onglet « Faire l’appel » entre Accueil et Généralités (`/appel`, `src/components/FaireAppel.tsx`). On choisit les équipes de l’entraînement (choix gardé sur l’appareil, clé `ffg:appel-equipes`) et la date (aujourd’hui par défaut), puis chaque gymnaste est notée Présente, En retard, Absente ou Excusée ; un second clic sur le même bouton efface la note. Tout est enregistré au fur et à mesure. Une gymnaste membre de plusieurs équipes appelées ensemble est notée dans chacune. « Toutes présentes » complète seulement les gymnastes pas encore notées. Le bilan donne, par équipe, le nombre de chaque note et l’assiduité (présente ou en retard ÷ entraînements notés) ; les dates passées rouvrent l’appel, le « × » l’efface (second clic pour confirmer).
+
+Données : `appels` dans le stockage (`{ equipeId, date, presences: { idGymnaste: "present" | "retard" | "absent" | "excuse" } }`), une fiche par équipe et par date, synchronisée dans Firestore (`users/{uid}/donnees/appels`) et incluse dans la sauvegarde. Les appels d’une équipe supprimée disparaissent avec elle.
+
 ## Liens extérieurs dans les menus
 
 Dans la barre de navigation (`src/components/NavBar.tsx`), le menu « Média » contient « Salto-clip ↗ » (`https://saltoclip.app/#/`) et le menu « Entraînement » « Coach Studio ↗ » (`https://coach-studio.app/?accueil`). Ce sont des sites extérieurs : ils s'ouvrent dans un nouvel onglet (`externe: true` dans la liste du menu).
