@@ -3,14 +3,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ConfirmerEnLigne } from "@/components/EnLigne";
+import ChoixDate from "@/components/ChoixDate";
 import { useDialogues } from "@/components/Dialogues";
 import { getClubs, getEquipes, getGymnastes, type Club, type Equipe, type Gymnaste } from "@/lib/data";
 import { formatTaille } from "@/lib/format";
 import { partagerFichiers } from "@/lib/share";
 import { addResultat, deleteResultat, getResultats, setDateResultat, type CibleResultat } from "@/lib/resultats";
 import type { ResultatStocke } from "@/lib/idb";
-
-const dateInput = "rounded border border-border-strong bg-surface px-1.5 py-0.5 text-xs text-foreground focus:border-accent-solid focus:outline-none";
 
 function DocumentCarte({ doc, onChange }: { doc: ResultatStocke; onChange: () => void }) {
   const { informer } = useDialogues();
@@ -49,7 +48,7 @@ function DocumentCarte({ doc, onChange }: { doc: ResultatStocke; onChange: () =>
         </p>
         <div className="mt-1 flex items-center gap-1.5">
           <label className="text-xs text-muted">Date :</label>
-          <input type="date" value={date} onChange={(e) => changerDate(e.target.value)} className={dateInput} />
+          <ChoixDate valeur={date} onChange={changerDate} optionnel petit />
         </div>
         <p className="mt-1 text-xs text-muted">{formatTaille(doc.size)}</p>
       </div>
@@ -110,11 +109,11 @@ function Documents({ cible, libelle }: { cible: CibleResultat; libelle: string }
     <div className="mt-5 rounded-xl border border-border-subtle bg-surface-alt/30 p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-foreground">Documents — {libelle}</h3>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <label className="text-xs text-muted" htmlFor="resultat-date">
             Date (optionnel) :
           </label>
-          <input id="resultat-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={dateInput.replace("px-1.5 py-0.5", "px-2 py-1")} />
+          <ChoixDate id="resultat-date" valeur={date} onChange={setDate} optionnel petit />
           <input
             ref={champ}
             type="file"

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 // Sélecteur de date aux couleurs de l'application (le calendrier natif du navigateur ne se laisse pas styler).
 // Valeurs au format AAAA-MM-JJ. `marques` : jours signalés par un point (par exemple les jours déjà notés).
+// `optionnel` : la date peut rester vide (bouton « Effacer ») ; `petit` : version compacte, date abrégée.
 
 const JOURS = ["lu", "ma", "me", "je", "ve", "sa", "di"];
 
@@ -14,26 +15,50 @@ function aujourdHui(): string {
   return iso(d.getFullYear(), d.getMonth(), d.getDate());
 }
 
-function lisible(d: string): string {
+function lisible(d: string, court = false): string {
   const dt = new Date(d + "T00:00:00");
   if (Number.isNaN(dt.getTime())) return d;
-  const t = dt.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const t = dt.toLocaleDateString("fr-FR", court ? { weekday: "short", day: "numeric", month: "short", year: "numeric" } : { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
-export default function ChoixDate({ valeur, onChange, marques, id }: { valeur: string; onChange: (d: string) => void; marques?: Set<string>; id?: string }) {
+// Mois de la date (ou du jour, si la date est vide).
+function moisDe(d: string) {
+  const [a, m] = (/^\d{4}-\d{2}-\d{2}$/.test(d) ? d : aujourdHui()).split("-").map(Number);
+  return { a, m: m - 1 };
+}
+
+export default function ChoixDate({
+  valeur,
+  onChange,
+  marques,
+  id,
+  optionnel,
+  petit,
+}: {
+  valeur: string;
+  onChange: (d: string) => void;
+  marques?: Set<string>;
+  id?: string;
+  optionnel?: boolean;
+  petit?: boolean;
+}) {
   const [ouvert, setOuvert] = useState(false);
-  const [mois, setMois] = useState(() => {
-    const [a, m] = valeur.split("-").map(Number);
-    return { a, m: m - 1 };
-  });
+  const [mois, setMois] = useState(() => moisDe(valeur));
+  // Décalage horizontal du calendrier par rapport au bouton, pour qu'il reste entièrement dans l'écran (mobile compris).
+  const [decalX, setDecalX] = useState(0);
   const boite = useRef<HTMLDivElement>(null);
 
   // À l'ouverture, le calendrier montre le mois de la date choisie.
   function basculer() {
     if (!ouvert) {
-      const [a, m] = valeur.split("-").map(Number);
-      setMois({ a, m: m - 1 });
+      setMois(moisDe(valeur));
+      const r = boite.current?.getBoundingClientRect();
+      if (r) {
+        const largeur = Math.min(288, window.innerWidth - 16);
+        const gauche = Math.min(Math.max(r.left, 8), window.innerWidth - largeur - 8);
+        setDecalX(gauche - r.left);
+      }
     }
     setOuvert((o) => !o);
   }
@@ -81,17 +106,17 @@ export default function ChoixDate({ valeur, onChange, marques, id }: { valeur: s
         type="button"
         onClick={basculer}
         aria-expanded={ouvert}
-        className={`flex items-center gap-2 rounded-lg border bg-surface-alt px-3 py-1.5 text-sm text-foreground transition-colors ${ouvert ? "border-accent-solid" : "border-border-strong hover:border-accent-solid/60"}`}
+        className={`flex items-center whitespace-nowrap rounded-lg border bg-surface-alt transition-colors ${petit ? "gap-1.5 px-2 py-0.5 text-xs" : "gap-2 px-3 py-1.5 text-sm"} ${valeur ? "text-foreground" : "text-muted"} ${ouvert ? "border-accent-solid" : "border-border-strong hover:border-accent-solid/60"}`}
       >
-        <svg viewBox="0 0 16 16" className="h-4 w-4 text-muted" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+        <svg viewBox="0 0 16 16" className={`${petit ? "h-3.5 w-3.5" : "h-4 w-4"} shrink-0 text-muted`} fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
           <rect x="2" y="3" width="12" height="11" rx="2" />
           <path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3" strokeLinecap="round" />
         </svg>
-        {lisible(valeur)}
+        {valeur ? lisible(valeur, petit) : "Choisir une date"}
       </button>
 
       {ouvert && (
-        <div className="absolute top-full left-0 z-50 mt-2 w-72 rounded-xl border border-border-strong bg-surface-alt p-3 shadow-2xl">
+        <div style={{ left: decalX, width: "min(18rem, calc(100vw - 1rem))" }} className="absolute top-full z-50 mt-2 rounded-xl border border-border-strong bg-surface-alt p-3 shadow-2xl">
           <div className="mb-2 flex items-center justify-between">
             <button type="button" onClick={() => decaler(-1)} aria-label="Mois précédent" className="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-surface hover:text-foreground">
               ‹
@@ -134,6 +159,10 @@ export default function ChoixDate({ valeur, onChange, marques, id }: { valeur: s
               <span className="flex items-center gap-1.5 text-[11px] text-muted">
                 <span className="h-1 w-1 rounded-full bg-accent-solid" /> appel déjà fait
               </span>
+            ) : optionnel && valeur ? (
+              <button type="button" onClick={() => choisir("")} className="text-xs text-muted hover:text-foreground">
+                Effacer
+              </button>
             ) : (
               <span />
             )}

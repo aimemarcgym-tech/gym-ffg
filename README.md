@@ -41,6 +41,10 @@ Onglet « Faire l’appel » entre Accueil et Généralités (`/appel`, `src/com
 
 Données : `appels` dans le stockage (`{ equipeId, date, presences: { idGymnaste: "present" | "retard" | "absent" | "excuse" } }`), une fiche par équipe et par date, synchronisée dans Firestore (`users/{uid}/donnees/appels`) et incluse dans la sauvegarde. Les appels d’une équipe supprimée disparaissent avec elle.
 
+## Calendrier de l'application
+
+Toutes les dates se choisissent avec `src/components/ChoixDate.tsx`, un calendrier aux couleurs de l'application (le calendrier natif du navigateur ne se laisse pas styler) : Faire l'appel, journaux d'entraînement (programmes technique et physique), documents de résultats. Options : `marques` (jours signalés par un point), `optionnel` (date vide possible, bouton « Effacer »), `petit` (version compacte). Le calendrier se décale pour rester dans l'écran, mobile compris. Ne plus utiliser `<input type="date">`.
+
 ## Liens extérieurs dans les menus
 
 Dans la barre de navigation (`src/components/NavBar.tsx`), le menu « Média » contient « Salto-clip ↗ » (`https://saltoclip.app/#/`) et le menu « Entraînement » « Coach Studio ↗ » (`https://coach-studio.app/?accueil`). Ce sont des sites extérieurs : ils s'ouvrent dans un nouvel onglet (`externe: true` dans la liste du menu).

@@ -5,6 +5,7 @@ import PartageBouton from "@/components/PartageBouton";
 import { addSeance, deleteSeance, getClubs, getEquipes, getGymnastes, getIndividuelles, getSeances, getSuivis, getToutesSeances, updateSeance, type Club, type Equipe, type Gymnaste, type Individuelle, type Seance, type Suivi, type TypeProgramme } from "@/lib/data";
 import { Tableau } from "@/components/SuiviElements";
 import ContenuSeance, { EditeurSeance } from "@/components/ContenuSeance";
+import ChoixDate from "@/components/ChoixDate";
 import { AGRES } from "@/regulation/libelles";
 import { formatTaille } from "@/lib/format";
 import { createShare, createShareAvecPiece } from "@/lib/shares";
@@ -57,14 +58,7 @@ function Formulaire({
   // Séance d'une gymnaste : on distingue les tableaux d'équipe de ses propres tableaux.
   marquerEquipe?: boolean;
 }) {
-  const champDate = (
-    <input
-      type="date"
-      value={date}
-      onChange={(e) => onDate(e.target.value)}
-      className="rounded border border-border-strong bg-surface-alt px-2 py-1.5 text-sm text-foreground focus:border-accent-solid focus:outline-none"
-    />
-  );
+  const champDate = <ChoixDate valeur={date} onChange={onDate} />;
   const zone = <EditeurSeance valeur={contenu} onChange={onContenu} placeholder={variante === "add" ? "Exercices, objectifs, remarques pour cette séance…" : undefined} />;
   const tableauxChamp =
     disponibles.length > 0 ? (
