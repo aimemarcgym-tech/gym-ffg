@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ConfirmerEnLigne } from "@/components/EnLigne";
 import { useDialogues } from "@/components/Dialogues";
 import { getClubs, getEquipes, getGymnastes, type Club, type Equipe, type Gymnaste } from "@/lib/data";
 import { formatTaille } from "@/lib/format";
 import { partagerFichiers } from "@/lib/share";
-import { addLicence, deleteLicence, estImageAffichable, FORMATS_LICENCE, toutesLesLicences, type CibleLicence } from "@/lib/licences";
+import { addLicence, deleteLicence, estImageAffichable, FORMATS_LICENCE, sorteDe, toutesLesLicences, type CibleLicence, type SorteDocument } from "@/lib/licences";
 import { cleCible } from "@/lib/resultats";
 import type { LicenceStockee } from "@/lib/idb";
 import { couleurEquipe, ongletBouton, onglets, vide } from "@/lib/styles";
@@ -277,20 +277,22 @@ function Visionneuse({ liste, index, onIndex, onFermer, onSupprime }: { liste: E
   );
 }
 
-// Une ligne = une gymnaste (ou toute l'équipe) : ses licences en vignettes et le bouton d'ajout. On peut aussi y glisser des fichiers.
-function LigneLicences({
+const LIBELLE_SORTE: Record<SorteDocument, string> = { licence: "Licence", certificat: "Certificat médical" };
+
+// Une case = une sorte de document (licence ou certificat médical) : ses fichiers en vignettes et le bouton d'ajout. On peut aussi y glisser des fichiers.
+function CaseDocuments({
   cible,
-  titre,
-  sousTitre,
-  licences,
+  sorte,
+  libelle,
+  documents,
   facultatif,
   onAjoute,
   onOuvrir,
 }: {
   cible: CibleLicence;
-  titre: string;
-  sousTitre?: string;
-  licences: LicenceStockee[];
+  sorte: SorteDocument;
+  libelle?: string;
+  documents: LicenceStockee[];
   facultatif?: boolean;
   // Rechargement après un ajout ou une suppression.
   onAjoute: () => void;
@@ -304,7 +306,7 @@ function LigneLicences({
     if (fichiers.length === 0) return;
     setImport(true);
     try {
-      for (const f of Array.from(fichiers)) await addLicence(cible, f);
+      for (const f of Array.from(fichiers)) await addLicence(cible, f, sorte);
       onAjoute();
     } finally {
       setImport(false);
@@ -323,16 +325,17 @@ function LigneLicences({
         setSurvol(false);
         importer(e.dataTransfer.files);
       }}
-      className={`flex flex-wrap items-center gap-3 rounded-lg border p-3 transition-colors ${survol ? "border-accent-solid bg-accent-from/10" : "border-border-subtle bg-surface-alt/40"}`}
+      className={`flex flex-wrap items-center gap-2 rounded-md border p-2 transition-colors ${survol ? "border-accent-solid bg-accent-from/10" : "border-border-subtle bg-surface/50"}`}
     >
-      <div className="min-w-[9rem] flex-1">
-        <p className="text-sm font-medium text-foreground">{titre}</p>
-        {sousTitre && <p className="text-xs text-muted">{sousTitre}</p>}
-        {licences.length === 0 && !facultatif && <p className="mt-1 inline-block rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-300">Licence manquante</p>}
+      <div className="min-w-[6.5rem] flex-1">
+        <p className="text-xs font-semibold text-foreground">{libelle ?? LIBELLE_SORTE[sorte]}</p>
+        {documents.length === 0 && !facultatif && (
+          <p className="mt-1 inline-block rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-300">{sorte === "licence" ? "Manquante" : "Manquant"}</p>
+        )}
       </div>
-      {licences.length > 0 && (
+      {documents.length > 0 && (
         <div className="flex flex-wrap gap-2">
-          {licences.map((l) => (
+          {documents.map((l) => (
             <Vignette key={l.id} licence={l} onOuvrir={() => onOuvrir(l)} onSupprime={onAjoute} />
           ))}
         </div>
@@ -352,10 +355,24 @@ function LigneLicences({
         type="button"
         disabled={import_}
         onClick={() => champ.current?.click()}
+        title={documents.length === 0 ? undefined : "Ajouter un autre fichier"}
         className="shrink-0 rounded-md bg-accent-solid px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
       >
-        {import_ ? "Import…" : licences.length === 0 ? "+ Ajouter" : "+ Autre fichier"}
+        {import_ ? "Import…" : documents.length === 0 ? "+ Ajouter" : "+"}
       </button>
+    </div>
+  );
+}
+
+// Une ligne = une gymnaste (ou toute l'équipe) avec ses cases de documents.
+function LigneDocuments({ titre, sousTitre, children }: { titre: string; sousTitre?: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-border-subtle bg-surface-alt/40 p-3 md:flex-row md:items-center">
+      <div className="min-w-0 shrink-0 md:w-48">
+        <p className="text-sm font-medium text-foreground">{titre}</p>
+        {sousTitre && <p className="text-xs text-muted">{sousTitre}</p>}
+      </div>
+      <div className="grid flex-1 gap-2 sm:grid-cols-2">{children}</div>
     </div>
   );
 }
@@ -407,10 +424,14 @@ export default function Licences() {
 
   const parCible = useMemo(() => {
     const m = new Map<string, LicenceStockee[]>();
-    for (const l of licences) m.set(l.cible, [...(m.get(l.cible) ?? []), l]);
+    for (const l of licences) {
+      const k = `${l.cible}|${sorteDe(l)}`;
+      m.set(k, [...(m.get(k) ?? []), l]);
+    }
     return m;
   }, [licences]);
-  const de = (c: CibleLicence) => parCible.get(cleCible(c)) ?? [];
+  const de = (c: CibleLicence, sorte: SorteDocument = "licence") => parCible.get(`${cleCible(c)}|${sorte}`) ?? [];
+  const possede = (g: Gymnaste, sorte: SorteDocument) => de({ genre: "gymnaste", id: g.id }, sorte).length > 0;
 
   const nomClub = (id: string) => clubs?.find((c) => c.id === id)?.nom ?? "Sans club";
   const rang = (e: Equipe) => equipes.filter((x) => x.clubId === e.clubId).findIndex((x) => x.id === e.id) + 1;
@@ -422,8 +443,13 @@ export default function Licences() {
   const individuelles = useMemo(() => gymnastes.filter((g) => !equipes.some((e) => e.gymnasteIds.includes(g.id))).sort(parNom), [gymnastes, equipes]);
 
   const texte = recherche.trim().toLocaleLowerCase("fr");
-  const garder = (g: Gymnaste) => (!texte || nomComplet(g).toLocaleLowerCase("fr").includes(texte)) && (!manquantes || de({ genre: "gymnaste", id: g.id }).length === 0);
-  const avecLicence = gymnastes.filter((g) => de({ genre: "gymnaste", id: g.id }).length > 0).length;
+  const garder = (g: Gymnaste) => (!texte || nomComplet(g).toLocaleLowerCase("fr").includes(texte)) && (!manquantes || !possede(g, "licence") || !possede(g, "certificat"));
+  const avecLicence = gymnastes.filter((g) => possede(g, "licence")).length;
+  const avecCertificat = gymnastes.filter((g) => possede(g, "certificat")).length;
+  const documentsDe = (g: Gymnaste) => [
+    ...de({ genre: "gymnaste", id: g.id }, "licence").map((licence) => ({ licence, titre: nomComplet(g) })),
+    ...de({ genre: "gymnaste", id: g.id }, "certificat").map((licence) => ({ licence, titre: `${nomComplet(g)} · certificat médical` })),
+  ];
 
   // Toutes les licences visibles, dans l'ordre de la page : la visionneuse passe de l'une à l'autre.
   const montrerEquipe = !texte && !manquantes;
@@ -436,9 +462,22 @@ export default function Licences() {
         .sort(parNom)
         .filter(garder);
       if (montrerEquipe) defile.push(...de({ genre: "equipe", id: e.id }).map((licence) => ({ licence, titre: `${e.nom} · toute l’équipe` })));
-      for (const g of visibles) defile.push(...de({ genre: "gymnaste", id: g.id }).map((licence) => ({ licence, titre: nomComplet(g) })));
+      for (const g of visibles) defile.push(...documentsDe(g));
     }
-  else for (const g of individuelles.filter(garder)) defile.push(...de({ genre: "gymnaste", id: g.id }).map((licence) => ({ licence, titre: nomComplet(g) })));
+  else for (const g of individuelles.filter(garder)) defile.push(...documentsDe(g));
+  // Les deux cases d'une gymnaste : licence et certificat médical.
+  const casesGymnaste = (g: Gymnaste) => (
+    <>
+      <CaseDocuments cible={{ genre: "gymnaste", id: g.id }} sorte="licence" documents={de({ genre: "gymnaste", id: g.id }, "licence")} onAjoute={chargerLicences} onOuvrir={ouvrir(nomComplet(g))} />
+      <CaseDocuments
+        cible={{ genre: "gymnaste", id: g.id }}
+        sorte="certificat"
+        documents={de({ genre: "gymnaste", id: g.id }, "certificat")}
+        onAjoute={chargerLicences}
+        onOuvrir={ouvrir(`${nomComplet(g)} · certificat médical`)}
+      />
+    </>
+  );
   const ouvrir = (titre: string) => (l: LicenceStockee) => {
     const i = defile.findIndex((x) => x.licence.id === l.id && x.titre === titre);
     setOuverte(i >= 0 ? i : null);
@@ -470,7 +509,7 @@ export default function Licences() {
           </div>
           {clubs !== null && gymnastes.length > 0 && (
             <p className="text-sm text-muted">
-              <span className="font-semibold text-foreground">{avecLicence}</span> / {gymnastes.length} gymnastes avec licence
+              <span className="font-semibold text-foreground">{avecLicence}</span> / {gymnastes.length} avec licence · <span className="font-semibold text-foreground">{avecCertificat}</span> / {gymnastes.length} avec certificat
             </p>
           )}
         </div>
@@ -485,10 +524,10 @@ export default function Licences() {
           />
           <label className="flex cursor-pointer items-center gap-2 text-sm text-muted">
             <input type="checkbox" checked={manquantes} onChange={(e) => setManquantes(e.target.checked)} className="accent-[var(--color-accent-solid)]" />
-            Licences manquantes seulement
+            Licence ou certificat manquant seulement
           </label>
         </div>
-        <p className="text-xs text-muted">Photos (JPEG, PNG, HEIC…) ou PDF. Tu peux aussi glisser les fichiers sur une ligne. Les licences restent sur cet appareil : la Sauvegarde sert à les transférer.</p>
+        <p className="text-xs text-muted">Photos (JPEG, PNG, HEIC…) ou PDF. Tu peux aussi glisser les fichiers sur une case. Licences et certificats restent sur cet appareil : la Sauvegarde sert à les transférer.</p>
 
         {clubs === null ? (
           <p className="text-sm text-muted">Chargement…</p>
@@ -505,7 +544,10 @@ export default function Licences() {
                 .filter((g): g is Gymnaste => !!g)
                 .sort(parNom);
               const visibles = membres.filter(garder);
-              const nbAvec = membres.filter((g) => de({ genre: "gymnaste", id: g.id }).length > 0).length;
+              const nbAvec = membres.filter((g) => possede(g, "licence")).length;
+              const nbCertificats = membres.filter((g) => possede(g, "certificat")).length;
+              const pastilleCompte = (n: number) =>
+                `rounded-full border px-2.5 py-0.5 text-xs font-medium ${n === membres.length && membres.length > 0 ? "border-green-500/40 bg-green-500/10 text-green-300" : "border-border-strong text-muted"}`;
               const cibleEquipe: CibleLicence = { genre: "equipe", id: e.id };
               if (visibles.length === 0 && !montrerEquipe) return null;
               // Pendant une recherche ou avec le filtre, les équipes concernées s'ouvrent d'elles-mêmes.
@@ -526,34 +568,35 @@ export default function Licences() {
                       <span className={coul.text}>{e.nom}</span>
                       <span className="text-sm font-normal text-muted">· {nomClub(e.clubId)}</span>
                     </h2>
-                    <span className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${nbAvec === membres.length && membres.length > 0 ? "border-green-500/40 bg-green-500/10 text-green-300" : "border-border-strong text-muted"}`}>
-                      {nbAvec} / {membres.length} licences
+                    <span className="flex flex-wrap gap-1.5">
+                      <span className={pastilleCompte(nbAvec)}>
+                        {nbAvec} / {membres.length} licences
+                      </span>
+                      <span className={pastilleCompte(nbCertificats)}>
+                        {nbCertificats} / {membres.length} certificats
+                      </span>
                     </span>
                   </button>
                   {ouvert && (
                   <div className="space-y-2 px-4 pb-4">
                     {montrerEquipe && (
-                      <LigneLicences
-                        cible={cibleEquipe}
-                        titre="★ Toute l’équipe"
-                        sousTitre="Un fichier groupé avec toutes les licences, si tu en as un"
-                        licences={de(cibleEquipe)}
-                        facultatif
-                        onAjoute={chargerLicences}
-                        onOuvrir={ouvrir(`${e.nom} · toute l’équipe`)}
-                      />
+                      <LigneDocuments titre="★ Toute l’équipe" sousTitre="Un fichier groupé, si tu en as un">
+                        <CaseDocuments
+                          cible={cibleEquipe}
+                          sorte="licence"
+                          libelle="Licences"
+                          documents={de(cibleEquipe)}
+                          facultatif
+                          onAjoute={chargerLicences}
+                          onOuvrir={ouvrir(`${e.nom} · toute l’équipe`)}
+                        />
+                      </LigneDocuments>
                     )}
                     {membres.length === 0 && <p className="text-sm text-muted">Aucune gymnaste dans cette équipe.</p>}
                     {visibles.map((g) => (
-                      <LigneLicences
-                        key={g.id}
-                        cible={{ genre: "gymnaste", id: g.id }}
-                        titre={nomComplet(g)}
-                        sousTitre={g.anneeNaissance ? `Née en ${g.anneeNaissance}` : undefined}
-                        licences={de({ genre: "gymnaste", id: g.id })}
-                        onAjoute={chargerLicences}
-                        onOuvrir={ouvrir(nomComplet(g))}
-                      />
+                      <LigneDocuments key={g.id} titre={nomComplet(g)} sousTitre={g.anneeNaissance ? `Née en ${g.anneeNaissance}` : undefined}>
+                        {casesGymnaste(g)}
+                      </LigneDocuments>
                     ))}
                   </div>
                   )}
@@ -566,15 +609,9 @@ export default function Licences() {
         ) : (
           <section className="space-y-2 rounded-xl border border-border-subtle bg-surface p-4">
             {individuelles.filter(garder).map((g) => (
-              <LigneLicences
-                key={g.id}
-                cible={{ genre: "gymnaste", id: g.id }}
-                titre={nomComplet(g)}
-                sousTitre={`${nomClub(g.clubId)}${g.anneeNaissance ? ` · née en ${g.anneeNaissance}` : ""}`}
-                licences={de({ genre: "gymnaste", id: g.id })}
-                onAjoute={chargerLicences}
-                onOuvrir={ouvrir(nomComplet(g))}
-              />
+              <LigneDocuments key={g.id} titre={nomComplet(g)} sousTitre={`${nomClub(g.clubId)}${g.anneeNaissance ? ` · née en ${g.anneeNaissance}` : ""}`}>
+                {casesGymnaste(g)}
+              </LigneDocuments>
             ))}
             {individuelles.filter(garder).length === 0 && <p className="text-sm text-muted">Aucune gymnaste ne correspond.</p>}
           </section>

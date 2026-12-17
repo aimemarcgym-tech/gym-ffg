@@ -42,7 +42,7 @@ export interface ResultatStocke {
   createdAt: string;
 }
 
-// Licence (photo ou PDF) rattachée à une gymnaste ou à une équipe entière : même format de cible que les résultats.
+// Licence ou certificat médical (photo ou PDF) rattaché à une gymnaste ou à une équipe entière : même format de cible que les résultats.
 export interface LicenceStockee {
   id: string;
   cible: string;
@@ -51,6 +51,8 @@ export interface LicenceStockee {
   size: number;
   blob: Blob;
   createdAt: string;
+  // Licence (par défaut, valeur absente sur les anciens fichiers) ou certificat médical.
+  sorte?: "licence" | "certificat";
 }
 
 interface Schema extends DBSchema {

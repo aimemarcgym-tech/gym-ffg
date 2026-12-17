@@ -4,6 +4,10 @@ import { cleCible, type CibleResultat } from "@/lib/resultats";
 // Une licence se range sous une gymnaste (« gymnaste:ID ») ou sous toute une équipe (« equipe:ID », pour un fichier groupé).
 export type CibleLicence = CibleResultat;
 
+// Deux sortes de documents par gymnaste : la licence et le certificat médical.
+export type SorteDocument = "licence" | "certificat";
+export const sorteDe = (l: { sorte?: SorteDocument }): SorteDocument => l.sorte ?? "licence";
+
 // Formats acceptés : photos (JPEG, PNG, HEIC, WebP…) et PDF.
 export const FORMATS_LICENCE = "image/*,.jpg,.jpeg,.png,.heic,.heif,.webp,.pdf";
 
@@ -16,7 +20,7 @@ export async function toutesLesLicences(): Promise<LicenceStockee[]> {
   return liste.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
-export async function addLicence(c: CibleLicence, fichier: File): Promise<LicenceStockee> {
+export async function addLicence(c: CibleLicence, fichier: File, sorte: SorteDocument = "licence"): Promise<LicenceStockee> {
   const l: LicenceStockee = {
     id: crypto.randomUUID(),
     cible: cleCible(c),
@@ -25,6 +29,7 @@ export async function addLicence(c: CibleLicence, fichier: File): Promise<Licenc
     size: fichier.size,
     blob: fichier,
     createdAt: new Date().toISOString(),
+    sorte,
   };
   await (await getDb()).put("licences", l);
   return l;
