@@ -386,8 +386,8 @@ export default function Licences() {
   const [depliees, setDepliees] = useState<string[]>([]);
   const [recherche, setRecherche] = useState("");
   const [manquantes, setManquantes] = useState(false);
-  // Position, dans la liste des licences affichées, de celle ouverte en grand.
-  const [ouverte, setOuverte] = useState<number | null>(null);
+  // Licence ouverte en grand : son groupe (équipe ou individuelles) et sa position dans ce groupe.
+  const [ouverte, setOuverte] = useState<{ groupe: string; index: number } | null>(null);
 
   async function chargerLicences() {
     setLicences(await toutesLesLicences());
@@ -451,9 +451,10 @@ export default function Licences() {
     ...de({ genre: "gymnaste", id: g.id }, "certificat").map((licence) => ({ licence, titre: `${nomComplet(g)} · certificat médical` })),
   ];
 
-  // Toutes les licences visibles, dans l'ordre de la page : la visionneuse passe de l'une à l'autre.
+  // Licences visibles, groupées par équipe (ou toutes les individuelles), dans l'ordre de la page :
+  // la visionneuse ne défile que dans le groupe de la licence ouverte et s'arrête à sa dernière licence.
   const montrerEquipe = !texte && !manquantes;
-  const defile: ElementDefile[] = [];
+  const groupes = new Map<string, ElementDefile[]>();
   if (vue === "equipes")
     for (const e of equipesTriees) {
       const visibles = e.gymnasteIds
@@ -461,29 +462,32 @@ export default function Licences() {
         .filter((g): g is Gymnaste => !!g)
         .sort(parNom)
         .filter(garder);
-      if (montrerEquipe) defile.push(...de({ genre: "equipe", id: e.id }).map((licence) => ({ licence, titre: `${e.nom} · toute l’équipe` })));
-      for (const g of visibles) defile.push(...documentsDe(g));
+      groupes.set(e.id, [
+        ...(montrerEquipe ? de({ genre: "equipe", id: e.id }).map((licence) => ({ licence, titre: `${e.nom} · toute l’équipe` })) : []),
+        ...visibles.flatMap(documentsDe),
+      ]);
     }
-  else for (const g of individuelles.filter(garder)) defile.push(...documentsDe(g));
+  else groupes.set("individuelles", individuelles.filter(garder).flatMap(documentsDe));
+  const ouvrir = (groupe: string, titre: string) => (l: LicenceStockee) => {
+    const i = (groupes.get(groupe) ?? []).findIndex((x) => x.licence.id === l.id && x.titre === titre);
+    setOuverte(i >= 0 ? { groupe, index: i } : null);
+  };
   // Les deux cases d'une gymnaste : licence et certificat médical.
-  const casesGymnaste = (g: Gymnaste) => (
+  const casesGymnaste = (g: Gymnaste, groupe: string) => (
     <>
-      <CaseDocuments cible={{ genre: "gymnaste", id: g.id }} sorte="licence" documents={de({ genre: "gymnaste", id: g.id }, "licence")} onAjoute={chargerLicences} onOuvrir={ouvrir(nomComplet(g))} />
+      <CaseDocuments cible={{ genre: "gymnaste", id: g.id }} sorte="licence" documents={de({ genre: "gymnaste", id: g.id }, "licence")} onAjoute={chargerLicences} onOuvrir={ouvrir(groupe, nomComplet(g))} />
       <CaseDocuments
         cible={{ genre: "gymnaste", id: g.id }}
         sorte="certificat"
         documents={de({ genre: "gymnaste", id: g.id }, "certificat")}
         onAjoute={chargerLicences}
-        onOuvrir={ouvrir(`${nomComplet(g)} · certificat médical`)}
+        onOuvrir={ouvrir(groupe, `${nomComplet(g)} · certificat médical`)}
       />
     </>
   );
-  const ouvrir = (titre: string) => (l: LicenceStockee) => {
-    const i = defile.findIndex((x) => x.licence.id === l.id && x.titre === titre);
-    setOuverte(i >= 0 ? i : null);
-  };
   // Après une suppression, on reste sur la licence suivante (ou la dernière).
-  const indexOuvert = ouverte === null || defile.length === 0 ? null : Math.min(ouverte, defile.length - 1);
+  const defile = ouverte ? (groupes.get(ouverte.groupe) ?? []) : [];
+  const indexOuvert = ouverte === null || defile.length === 0 ? null : Math.min(ouverte.index, defile.length - 1);
 
   return (
     <div className="min-h-screen">
@@ -588,14 +592,14 @@ export default function Licences() {
                           documents={de(cibleEquipe)}
                           facultatif
                           onAjoute={chargerLicences}
-                          onOuvrir={ouvrir(`${e.nom} · toute l’équipe`)}
+                          onOuvrir={ouvrir(e.id, `${e.nom} · toute l’équipe`)}
                         />
                       </LigneDocuments>
                     )}
                     {membres.length === 0 && <p className="text-sm text-muted">Aucune gymnaste dans cette équipe.</p>}
                     {visibles.map((g) => (
                       <LigneDocuments key={g.id} titre={nomComplet(g)} sousTitre={g.anneeNaissance ? `Née en ${g.anneeNaissance}` : undefined}>
-                        {casesGymnaste(g)}
+                        {casesGymnaste(g, e.id)}
                       </LigneDocuments>
                     ))}
                   </div>
@@ -610,7 +614,7 @@ export default function Licences() {
           <section className="space-y-2 rounded-xl border border-border-subtle bg-surface p-4">
             {individuelles.filter(garder).map((g) => (
               <LigneDocuments key={g.id} titre={nomComplet(g)} sousTitre={`${nomClub(g.clubId)}${g.anneeNaissance ? ` · née en ${g.anneeNaissance}` : ""}`}>
-                {casesGymnaste(g)}
+                {casesGymnaste(g, "individuelles")}
               </LigneDocuments>
             ))}
             {individuelles.filter(garder).length === 0 && <p className="text-sm text-muted">Aucune gymnaste ne correspond.</p>}
@@ -618,7 +622,7 @@ export default function Licences() {
         )}
       </main>
       {indexOuvert !== null && (
-        <Visionneuse liste={defile} index={indexOuvert} onIndex={setOuverte} onFermer={() => setOuverte(null)} onSupprime={chargerLicences} />
+        <Visionneuse liste={defile} index={indexOuvert} onIndex={(i) => setOuverte((o) => (o ? { ...o, index: i } : o))} onFermer={() => setOuverte(null)} onSupprime={chargerLicences} />
       )}
     </div>
   );
