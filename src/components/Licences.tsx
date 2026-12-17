@@ -14,6 +14,8 @@ import { couleurEquipe, ongletBouton, onglets, vide } from "@/lib/styles";
 
 type Vue = "equipes" | "individuelles";
 const CLE_VUE = "ffg:licences-vue";
+// Équipes dépliées, gardées sur l'appareil : les panneaux sont fermés par défaut.
+const CLE_DEPLIEES = "ffg:licences-depliees";
 
 // Adresse locale du fichier, libérée quand il n'est plus affiché.
 function useUrl(blob: Blob) {
@@ -343,6 +345,7 @@ export default function Licences() {
   const [gymnastes, setGymnastes] = useState<Gymnaste[]>([]);
   const [licences, setLicences] = useState<LicenceStockee[]>([]);
   const [vue, setVue] = useState<Vue>("equipes");
+  const [depliees, setDepliees] = useState<string[]>([]);
   const [recherche, setRecherche] = useState("");
   const [manquantes, setManquantes] = useState(false);
   // Position, dans la liste des licences affichées, de celle ouverte en grand.
@@ -359,10 +362,22 @@ export default function Licences() {
       setLicences(await toutesLesLicences());
       setClubs(await getClubs());
     })();
+    try {
+      const d = JSON.parse(localStorage.getItem(CLE_DEPLIEES) ?? "[]");
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (Array.isArray(d)) setDepliees(d.filter((x): x is string => typeof x === "string"));
+    } catch {}
     const v = localStorage.getItem(CLE_VUE);
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (v === "equipes" || v === "individuelles") setVue(v);
   }, []);
+
+  function basculer(id: string) {
+    setDepliees((d) => {
+      const n = d.includes(id) ? d.filter((x) => x !== id) : [...d, id];
+      localStorage.setItem(CLE_DEPLIEES, JSON.stringify(n));
+      return n;
+    });
+  }
 
   function choisirVue(v: Vue) {
     setVue(v);
@@ -472,10 +487,20 @@ export default function Licences() {
               const nbAvec = membres.filter((g) => de({ genre: "gymnaste", id: g.id }).length > 0).length;
               const cibleEquipe: CibleLicence = { genre: "equipe", id: e.id };
               if (visibles.length === 0 && !montrerEquipe) return null;
+              // Pendant une recherche ou avec le filtre, les équipes concernées s'ouvrent d'elles-mêmes.
+              const ouvert = !montrerEquipe || depliees.includes(e.id);
               return (
-                <section key={e.id} className={`rounded-xl border ${coul.border} bg-surface p-4`}>
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <section key={e.id} className={`rounded-xl border ${coul.border} bg-surface`}>
+                  <button
+                    type="button"
+                    onClick={() => basculer(e.id)}
+                    aria-expanded={ouvert}
+                    className="flex w-full flex-wrap items-center justify-between gap-2 rounded-xl p-4 text-left hover:bg-surface-alt/40"
+                  >
                     <h2 className="flex items-center gap-2 text-base font-semibold text-foreground">
+                      <svg viewBox="0 0 20 20" className={`h-4 w-4 shrink-0 text-muted transition-transform ${ouvert ? "rotate-90" : ""}`} fill="currentColor" aria-hidden>
+                        <path d="M7 4l6 6-6 6z" />
+                      </svg>
                       <span className={`h-2.5 w-2.5 rounded-full ${coul.dot}`} />
                       <span className={coul.text}>{e.nom}</span>
                       <span className="text-sm font-normal text-muted">· {nomClub(e.clubId)}</span>
@@ -483,8 +508,9 @@ export default function Licences() {
                     <span className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${nbAvec === membres.length && membres.length > 0 ? "border-green-500/40 bg-green-500/10 text-green-300" : "border-border-strong text-muted"}`}>
                       {nbAvec} / {membres.length} licences
                     </span>
-                  </div>
-                  <div className="space-y-2">
+                  </button>
+                  {ouvert && (
+                  <div className="space-y-2 px-4 pb-4">
                     {montrerEquipe && (
                       <LigneLicences
                         cible={cibleEquipe}
@@ -509,6 +535,7 @@ export default function Licences() {
                       />
                     ))}
                   </div>
+                  )}
                 </section>
               );
             })
