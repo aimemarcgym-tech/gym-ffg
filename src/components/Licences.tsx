@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type TouchEvent as EvenementTactile } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ConfirmerEnLigne } from "@/components/EnLigne";
 import { useDialogues } from "@/components/Dialogues";
@@ -93,22 +93,49 @@ function Vignette({ licence, onOuvrir, onSupprime }: { licence: LicenceStockee; 
 
 type ElementDefile = { licence: LicenceStockee; titre: string };
 
-// Aperçu en grand de toutes les licences affichées : on passe de l'une à l'autre au doigt (mobile), avec ‹ › ou les flèches du clavier.
+// Une page de la visionneuse. Seules les licences proches de celle affichée chargent leur image, pour rester léger avec beaucoup de licences.
+function Diapo({ licence, proche, tactile }: { licence: LicenceStockee; proche: boolean; tactile: boolean }) {
+  const url = useUrl(licence.blob);
+  const image = estImageAffichable(licence);
+  const pdf = licence.mimeType === "application/pdf" || /\.pdf$/i.test(licence.fileName);
+  return (
+    <div className="flex h-full w-full shrink-0 snap-center snap-always items-center justify-center">
+      {!proche || !url ? null : image ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={url} alt={licence.fileName} draggable={false} className="max-h-full max-w-full select-none object-contain" />
+      ) : pdf && !tactile ? (
+        <iframe src={url} title={licence.fileName} className="h-full w-full bg-white" />
+      ) : (
+        <div className="flex flex-col items-center gap-3 p-6 text-center text-sm text-muted">
+          <svg viewBox="0 0 24 24" className="h-14 w-14" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
+            <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+            <path d="M14 3v5h5" />
+          </svg>
+          <p className="font-semibold text-foreground">{extension(licence.fileName)}</p>
+          {pdf ? <p>Touche « Ouvrir » pour lire le PDF.</p> : <p>Pas d’aperçu pour ce format. Ouvre-le ou télécharge-le avec les boutons ci-dessous.</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Aperçu en grand de toutes les licences affichées, posées côte à côte comme une galerie photo :
+// le défilement horizontal natif du navigateur (doigt, élan, aimantation) passe de l'une à l'autre ; ‹ › et les flèches du clavier aussi.
 function Visionneuse({ liste, index, onIndex, onFermer, onSupprime }: { liste: ElementDefile[]; index: number; onIndex: (i: number) => void; onFermer: () => void; onSupprime: () => void }) {
   const { informer } = useDialogues();
   const { licence, titre } = liste[index];
   const url = useUrl(licence.blob);
   const [confirme, setConfirme] = useState(false);
-  const [decalage, setDecalage] = useState(0);
   const [tactile, setTactile] = useState(false);
-  const depart = useRef<{ x: number; y: number; horizontal: boolean | null } | null>(null);
-  const image = estImageAffichable(licence);
-  const pdf = licence.mimeType === "application/pdf" || /\.pdf$/i.test(licence.fileName);
+  const piste = useRef<HTMLDivElement>(null);
+  const premier = useRef(true);
+  // Licence visée par un glissement automatique (‹ ›, clavier) : en chemin, on ne recale pas le compteur sur les licences traversées.
+  const visee = useRef<number | null>(null);
   const avant = index > 0;
   const apres = index < liste.length - 1;
 
   useEffect(() => {
-    // Sur un écran tactile, le cadre PDF capterait le doigt et empêcherait de passer à la licence suivante.
+    // Sur un écran tactile, le cadre PDF capterait le doigt et bloquerait le défilement.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setTactile(window.matchMedia("(pointer: coarse)").matches);
   }, []);
@@ -117,6 +144,28 @@ function Visionneuse({ liste, index, onIndex, onFermer, onSupprime }: { liste: E
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setConfirme(false);
   }, [licence.id]);
+
+  // Amène la piste sur la licence voulue : tout de suite à l'ouverture, en glissant après un clic sur ‹ › ou une flèche du clavier.
+  // Quand c'est le doigt qui a fait défiler, la piste y est déjà et rien ne bouge.
+  useLayoutEffect(() => {
+    const p = piste.current;
+    if (!p || !p.clientWidth) return;
+    if (Math.round(p.scrollLeft / p.clientWidth) !== index) {
+      visee.current = premier.current ? null : index;
+      p.scrollTo({ left: index * p.clientWidth, behavior: premier.current ? "instant" : "smooth" });
+    }
+    premier.current = false;
+  }, [index, liste.length]);
+
+  // Rotation de l'écran ou fenêtre redimensionnée : on reste sur la même licence.
+  useEffect(() => {
+    const f = () => {
+      const p = piste.current;
+      if (p) p.scrollTo({ left: index * p.clientWidth, behavior: "instant" });
+    };
+    window.addEventListener("resize", f);
+    return () => window.removeEventListener("resize", f);
+  }, [index]);
 
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
@@ -128,29 +177,16 @@ function Visionneuse({ liste, index, onIndex, onFermer, onSupprime }: { liste: E
     return () => window.removeEventListener("keydown", f);
   }, [onFermer, onIndex, index, avant, apres]);
 
-  function debutDoigt(e: EvenementTactile) {
-    if (e.touches.length !== 1) return (depart.current = null);
-    depart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, horizontal: null };
-  }
-
-  function mouvementDoigt(e: EvenementTactile) {
-    const d = depart.current;
-    if (!d || e.touches.length !== 1) return;
-    const dx = e.touches[0].clientX - d.x;
-    const dy = e.touches[0].clientY - d.y;
-    if (d.horizontal === null && Math.abs(dx) + Math.abs(dy) > 8) d.horizontal = Math.abs(dx) > Math.abs(dy);
-    // Au bout de la liste, la photo résiste un peu au lieu de suivre le doigt.
-    if (d.horizontal) setDecalage((dx > 0 && !avant) || (dx < 0 && !apres) ? dx / 4 : dx);
-  }
-
-  function finDoigt() {
-    const d = depart.current;
-    depart.current = null;
-    if (d?.horizontal) {
-      if (decalage < -60 && apres) onIndex(index + 1);
-      else if (decalage > 60 && avant) onIndex(index - 1);
+  function defilement() {
+    const p = piste.current;
+    if (!p || !p.clientWidth) return;
+    if (visee.current !== null) {
+      // Arrivé (ou presque) sur la licence visée : le doigt reprend la main.
+      if (Math.abs(p.scrollLeft - visee.current * p.clientWidth) < 2) visee.current = null;
+      return;
     }
-    setDecalage(0);
+    const i = Math.min(liste.length - 1, Math.max(0, Math.round(p.scrollLeft / p.clientWidth)));
+    if (i !== index) onIndex(i);
   }
 
   async function partager() {
@@ -159,7 +195,7 @@ function Visionneuse({ liste, index, onIndex, onFermer, onSupprime }: { liste: E
   }
 
   const bouton = "rounded-md border border-border-strong px-3 py-1.5 text-xs font-medium text-foreground hover:border-accent-solid";
-  const fleche = "absolute top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-border-strong bg-surface/90 text-2xl leading-none text-foreground shadow hover:border-accent-solid";
+  const fleche = "absolute top-1/2 z-10 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-border-strong bg-surface/90 text-2xl leading-none text-foreground shadow hover:border-accent-solid sm:flex";
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-black/85 p-3 sm:p-6" onClick={onFermer}>
@@ -182,32 +218,17 @@ function Visionneuse({ liste, index, onIndex, onFermer, onSupprime }: { liste: E
             </button>
           </div>
         </div>
-        <div
-          className="relative flex min-h-0 flex-1 touch-pan-y items-center justify-center overflow-hidden rounded-lg border border-border-subtle bg-surface"
-          onTouchStart={debutDoigt}
-          onTouchMove={mouvementDoigt}
-          onTouchEnd={finDoigt}
-          onTouchCancel={finDoigt}
-        >
+        <div className="relative min-h-0 flex-1 overflow-hidden rounded-lg border border-border-subtle bg-surface">
           <div
-            className={`flex h-full w-full items-center justify-center ${decalage === 0 ? "transition-transform duration-200" : ""}`}
-            style={{ transform: `translateX(${decalage}px)` }}
+            ref={piste}
+            onScroll={defilement}
+            onTouchStart={() => (visee.current = null)}
+            onWheel={() => (visee.current = null)}
+            className="flex h-full w-full snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
-            {!url ? null : image ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={url} alt={licence.fileName} draggable={false} className="max-h-full max-w-full select-none object-contain" />
-            ) : pdf && !tactile ? (
-              <iframe src={url} title={licence.fileName} className="h-full w-full bg-white" />
-            ) : (
-              <div className="flex flex-col items-center gap-3 p-6 text-center text-sm text-muted">
-                <svg viewBox="0 0 24 24" className="h-14 w-14" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
-                  <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
-                  <path d="M14 3v5h5" />
-                </svg>
-                <p className="font-semibold text-foreground">{extension(licence.fileName)}</p>
-                {pdf ? <p>Touche « Ouvrir » pour lire le PDF.</p> : <p>Pas d’aperçu pour ce format. Ouvre-le ou télécharge-le avec les boutons ci-dessous.</p>}
-              </div>
-            )}
+            {liste.map((x, i) => (
+              <Diapo key={`${x.licence.id}:${x.titre}`} licence={x.licence} proche={Math.abs(i - index) <= 2} tactile={tactile} />
+            ))}
           </div>
           {avant && (
             <button type="button" onClick={() => onIndex(index - 1)} aria-label="Licence précédente" className={`${fleche} left-2`}>
