@@ -2,10 +2,12 @@ import { exporterDonnees, remplacerDonnees, type Store } from "@/lib/data";
 import { remplacerMusiques, toutesLesMusiques } from "@/lib/musique";
 import { remplacerContenu, toutLeContenu, type TypeMedia } from "@/lib/medias";
 import { remplacerResultats, tousLesResultats } from "@/lib/resultats";
-import type { AlbumMedia, MediaStocke, ResultatStocke } from "@/lib/idb";
+import { remplacerLicences, toutesLesLicences } from "@/lib/licences";
+import type { AlbumMedia, LicenceStockee, MediaStocke, ResultatStocke } from "@/lib/idb";
 
 type MediaSauvegarde = Omit<MediaStocke, "blob"> & { dataBase64: string };
 type ResultatSauvegarde = Omit<ResultatStocke, "blob"> & { dataBase64: string };
+type LicenceSauvegarde = Omit<LicenceStockee, "blob"> & { dataBase64: string };
 
 interface MusiqueSauvegardee {
   id: string;
@@ -26,6 +28,7 @@ export interface Sauvegarde extends Partial<Store> {
   videoAlbums?: AlbumMedia[];
   videos?: MediaSauvegarde[];
   resultats?: ResultatSauvegarde[];
+  licences?: LicenceSauvegarde[];
 }
 
 const VERSIONS_LUES = [1, 2, 3];
@@ -95,7 +98,13 @@ export async function exporterSauvegarde(): Promise<Sauvegarde> {
       return { ...reste, dataBase64: await blobEnBase64(blob) };
     }),
   );
-  return { version: 3, exportedAt: new Date().toISOString(), ...donnees, musiques, photoAlbums: p.albums, photos: p.medias, videoAlbums: v.albums, videos: v.medias, resultats };
+  const licences = await Promise.all(
+    (await toutesLesLicences()).map(async (l) => {
+      const { blob, ...reste } = l;
+      return { ...reste, dataBase64: await blobEnBase64(blob) };
+    }),
+  );
+  return { version: 3, exportedAt: new Date().toISOString(), ...donnees, musiques, photoAlbums: p.albums, photos: p.medias, videoAlbums: v.albums, videos: v.medias, resultats, licences };
 }
 
 export async function importerSauvegarde(s: Sauvegarde | null): Promise<Record<string, number>> {
@@ -121,8 +130,17 @@ export async function importerSauvegarde(s: Sauvegarde | null): Promise<Record<s
       return { ...reste, blob: base64EnBlob(dataBase64, r.mimeType) };
     }),
   );
+  // Une sauvegarde faite avant l'onglet Licences n'en contient pas : on garde alors celles de l'appareil.
+  if (s.licences)
+    await remplacerLicences(
+      s.licences.map((l) => {
+        const { dataBase64, ...reste } = l;
+        return { ...reste, blob: base64EnBlob(dataBase64, l.mimeType) };
+      }),
+    );
   return {
     resultats: s.resultats?.length ?? 0,
+    licences: s.licences?.length ?? 0,
     photos: s.photos?.length ?? 0,
     videos: s.videos?.length ?? 0,
     clubs: s.clubs?.length ?? 0,

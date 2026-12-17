@@ -45,6 +45,12 @@ Export PDF (`src/components/ExportAppelPdf.tsx`, bouton « Télécharger en PDF 
 
 Données : `appels` dans le stockage (`{ equipeId, date, presences: { idGymnaste: "present" | "retard" | "absent" | "excuse" } }`), une fiche par équipe et par date, synchronisée dans Firestore (`users/{uid}/donnees/appels`) et incluse dans la sauvegarde. Les appels d’une équipe supprimée disparaissent avec elle.
 
+## Licences
+
+Sous-onglet « Licences » du menu Compétition (`/competition/licences`, `src/components/Licences.tsx`). On dépose les licences en photo (JPEG, PNG, HEIC, WebP…) ou en PDF, une ou plusieurs par gymnaste, avec le bouton « + Ajouter » ou en glissant les fichiers sur la ligne. Deux onglets : **Par équipe** (une carte par équipe à sa couleur, ses gymnastes et le compte « x / y licences », plus une ligne « Toute l’équipe » pour un fichier groupé) et **Individuelles** (gymnastes sans équipe). Recherche par nom et filtre « Licences manquantes seulement ». Un clic sur une vignette ouvre l’aperçu (photo ou PDF) avec Ouvrir, Télécharger, Partager et Supprimer ; le HEIC n’a pas d’aperçu dans la plupart des navigateurs mais s’ouvre ou se télécharge. L’onglet choisi est gardé sur l’appareil (`ffg:licences-vue`).
+
+Données : les fichiers restent sur l’appareil (IndexedDB `ffg-medias`, magasin `licences`, version 4 de la base, `src/lib/licences.ts`), comme les documents de résultats, et partent dans la Sauvegarde (champ `licences`). Une licence d’une gymnaste membre de plusieurs équipes apparaît dans chacune. Les licences d’une gymnaste ou d’une équipe supprimée disparaissent avec elle.
+
 ## Calendrier de l'application
 
 Toutes les dates se choisissent avec `src/components/ChoixDate.tsx`, un calendrier aux couleurs de l'application (le calendrier natif du navigateur ne se laisse pas styler) : Faire l'appel, journaux d'entraînement (programmes technique et physique), documents de résultats. Options : `marques` (jours signalés par un point), `optionnel` (date vide possible, bouton « Effacer »), `petit` (version compacte). Le calendrier se décale pour rester dans l'écran, mobile compris. Ne plus utiliser `<input type="date">`.

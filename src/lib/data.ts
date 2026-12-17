@@ -1,5 +1,6 @@
 import { deleteMusique } from "@/lib/musique";
 import { supprimerResultatsCible } from "@/lib/resultats";
+import { supprimerLicencesCible } from "@/lib/licences";
 import { pousserVersCloud } from "@/lib/sync";
 import type { Agres, Appareil, NiveauId } from "@/regulation/types";
 
@@ -206,11 +207,18 @@ export async function deleteClub(id: string): Promise<void> {
     await supprimerResultatsCible({ genre: "gymnaste", id: g.id }).catch(
       () => undefined,
     );
+    await supprimerLicencesCible({ genre: "gymnaste", id: g.id }).catch(
+      () => undefined,
+    );
   }
-  for (const e of s.equipes.filter((x) => x.clubId === id))
+  for (const e of s.equipes.filter((x) => x.clubId === id)) {
     await supprimerResultatsCible({ genre: "equipe", id: e.id }).catch(
       () => undefined,
     );
+    await supprimerLicencesCible({ genre: "equipe", id: e.id }).catch(
+      () => undefined,
+    );
+  }
   ecrire(
     sansOrphelins({
       ...s,
@@ -261,6 +269,9 @@ export async function createGymnaste(
 export async function deleteGymnaste(id: string): Promise<void> {
   await deleteMusique(id).catch(() => undefined);
   await supprimerResultatsCible({ genre: "gymnaste", id }).catch(
+    () => undefined,
+  );
+  await supprimerLicencesCible({ genre: "gymnaste", id }).catch(
     () => undefined,
   );
   const s = lire();
@@ -342,6 +353,7 @@ export async function createEquipe(
 
 export async function deleteEquipe(id: string): Promise<void> {
   await supprimerResultatsCible({ genre: "equipe", id }).catch(() => undefined);
+  await supprimerLicencesCible({ genre: "equipe", id }).catch(() => undefined);
   const s = lire();
   ecrire(
     sansOrphelins({ ...s, equipes: s.equipes.filter((e) => e.id !== id) }),

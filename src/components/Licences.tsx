@@ -1,0 +1,414 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { ConfirmerEnLigne } from "@/components/EnLigne";
+import { useDialogues } from "@/components/Dialogues";
+import { getClubs, getEquipes, getGymnastes, type Club, type Equipe, type Gymnaste } from "@/lib/data";
+import { formatTaille } from "@/lib/format";
+import { partagerFichiers } from "@/lib/share";
+import { addLicence, deleteLicence, estImageAffichable, FORMATS_LICENCE, toutesLesLicences, type CibleLicence } from "@/lib/licences";
+import { cleCible } from "@/lib/resultats";
+import type { LicenceStockee } from "@/lib/idb";
+import { couleurEquipe, ongletBouton, onglets, vide } from "@/lib/styles";
+
+type Vue = "equipes" | "individuelles";
+const CLE_VUE = "ffg:licences-vue";
+
+// Adresse locale du fichier, libérée quand il n'est plus affiché.
+function useUrl(blob: Blob) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    const u = URL.createObjectURL(blob);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [blob]);
+  return url;
+}
+
+const extension = (nom: string) => (nom.match(/\.([a-z0-9]+)$/i)?.[1] ?? "fichier").toUpperCase();
+
+function Vignette({ licence, onOuvrir }: { licence: LicenceStockee; onOuvrir: () => void }) {
+  const url = useUrl(licence.blob);
+  const image = estImageAffichable(licence);
+  return (
+    <button
+      type="button"
+      onClick={onOuvrir}
+      title={licence.fileName}
+      className="group relative h-14 w-14 shrink-0 overflow-hidden rounded-md border border-border-strong bg-surface-alt hover:border-accent-solid sm:h-16 sm:w-16"
+    >
+      {image && url ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={url} alt={licence.fileName} className="h-full w-full object-cover" />
+      ) : (
+        <span className="flex h-full w-full flex-col items-center justify-center gap-0.5 text-[10px] font-bold text-muted group-hover:text-foreground">
+          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+            <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+            <path d="M14 3v5h5" />
+          </svg>
+          {extension(licence.fileName)}
+        </span>
+      )}
+    </button>
+  );
+}
+
+// Aperçu en grand : photo affichée, PDF dans un cadre, avec ouvrir, télécharger, partager et supprimer.
+function Visionneuse({ licence, titre, onFermer, onSupprime }: { licence: LicenceStockee; titre: string; onFermer: () => void; onSupprime: () => void }) {
+  const { informer } = useDialogues();
+  const url = useUrl(licence.blob);
+  const [confirme, setConfirme] = useState(false);
+  const image = estImageAffichable(licence);
+  const pdf = licence.mimeType === "application/pdf" || /\.pdf$/i.test(licence.fileName);
+
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => e.key === "Escape" && onFermer();
+    window.addEventListener("keydown", f);
+    return () => window.removeEventListener("keydown", f);
+  }, [onFermer]);
+
+  async function partager() {
+    const f = new File([licence.blob], licence.fileName, { type: licence.mimeType });
+    if ((await partagerFichiers([f], { title: licence.fileName })) === "unsupported") await informer("Le partage n’est pas disponible sur ce navigateur. Utilisez « Télécharger ».");
+  }
+
+  const bouton = "rounded-md border border-border-strong px-3 py-1.5 text-xs font-medium text-foreground hover:border-accent-solid";
+
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col bg-black/85 p-3 sm:p-6" onClick={onFermer}>
+      <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-3 overflow-hidden" onClick={(e) => e.stopPropagation()}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-white">{titre}</p>
+            <p className="truncate text-xs text-muted" title={licence.fileName}>
+              {licence.fileName} · {formatTaille(licence.size)}
+            </p>
+          </div>
+          <button type="button" onClick={onFermer} className="rounded-md border border-border-strong px-3 py-1.5 text-xs font-semibold text-foreground hover:border-accent-solid">
+            Fermer ✕
+          </button>
+        </div>
+        <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-lg border border-border-subtle bg-surface">
+          {!url ? null : image ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={url} alt={licence.fileName} className="max-h-full max-w-full object-contain" />
+          ) : pdf ? (
+            <iframe src={url} title={licence.fileName} className="h-full w-full bg-white" />
+          ) : (
+            <p className="p-6 text-center text-sm text-muted">
+              Pas d’aperçu pour ce format ({extension(licence.fileName)}).
+              <br />
+              Ouvre-le ou télécharge-le avec les boutons ci-dessous.
+            </p>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          {confirme ? (
+            <ConfirmerEnLigne
+              question="Supprimer cette licence ?"
+              onAnnuler={() => setConfirme(false)}
+              onConfirmer={async () => {
+                await deleteLicence(licence.id);
+                onSupprime();
+              }}
+            />
+          ) : (
+            <>
+              {url && (
+                <a href={url} target="_blank" rel="noreferrer" className={bouton}>
+                  Ouvrir
+                </a>
+              )}
+              {url && (
+                <a href={url} download={licence.fileName} className={bouton}>
+                  Télécharger
+                </a>
+              )}
+              <button type="button" onClick={partager} className={bouton}>
+                Partager
+              </button>
+              <button type="button" onClick={() => setConfirme(true)} className="rounded-md border border-border-strong px-3 py-1.5 text-xs font-medium text-muted hover:border-red-400 hover:text-red-400">
+                Supprimer
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Une ligne = une gymnaste (ou toute l'équipe) : ses licences en vignettes et le bouton d'ajout. On peut aussi y glisser des fichiers.
+function LigneLicences({
+  cible,
+  titre,
+  sousTitre,
+  licences,
+  facultatif,
+  onAjoute,
+  onOuvrir,
+}: {
+  cible: CibleLicence;
+  titre: string;
+  sousTitre?: string;
+  licences: LicenceStockee[];
+  facultatif?: boolean;
+  onAjoute: () => void;
+  onOuvrir: (l: LicenceStockee) => void;
+}) {
+  const champ = useRef<HTMLInputElement>(null);
+  const [import_, setImport] = useState(false);
+  const [survol, setSurvol] = useState(false);
+
+  async function importer(fichiers: FileList | File[]) {
+    if (fichiers.length === 0) return;
+    setImport(true);
+    try {
+      for (const f of Array.from(fichiers)) await addLicence(cible, f);
+      onAjoute();
+    } finally {
+      setImport(false);
+    }
+  }
+
+  return (
+    <div
+      onDragOver={(e) => {
+        e.preventDefault();
+        setSurvol(true);
+      }}
+      onDragLeave={() => setSurvol(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setSurvol(false);
+        importer(e.dataTransfer.files);
+      }}
+      className={`flex flex-wrap items-center gap-3 rounded-lg border p-3 transition-colors ${survol ? "border-accent-solid bg-accent-from/10" : "border-border-subtle bg-surface-alt/40"}`}
+    >
+      <div className="min-w-[9rem] flex-1">
+        <p className="text-sm font-medium text-foreground">{titre}</p>
+        {sousTitre && <p className="text-xs text-muted">{sousTitre}</p>}
+        {licences.length === 0 && !facultatif && <p className="mt-1 inline-block rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-300">Licence manquante</p>}
+      </div>
+      {licences.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {licences.map((l) => (
+            <Vignette key={l.id} licence={l} onOuvrir={() => onOuvrir(l)} />
+          ))}
+        </div>
+      )}
+      <input
+        ref={champ}
+        type="file"
+        multiple
+        accept={FORMATS_LICENCE}
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files) importer(e.target.files);
+          e.target.value = "";
+        }}
+      />
+      <button
+        type="button"
+        disabled={import_}
+        onClick={() => champ.current?.click()}
+        className="shrink-0 rounded-md bg-accent-solid px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+      >
+        {import_ ? "Import…" : licences.length === 0 ? "+ Ajouter" : "+ Autre fichier"}
+      </button>
+    </div>
+  );
+}
+
+export default function Licences() {
+  const [clubs, setClubs] = useState<Club[] | null>(null);
+  const [equipes, setEquipes] = useState<Equipe[]>([]);
+  const [gymnastes, setGymnastes] = useState<Gymnaste[]>([]);
+  const [licences, setLicences] = useState<LicenceStockee[]>([]);
+  const [vue, setVue] = useState<Vue>("equipes");
+  const [recherche, setRecherche] = useState("");
+  const [manquantes, setManquantes] = useState(false);
+  const [ouverte, setOuverte] = useState<{ licence: LicenceStockee; titre: string } | null>(null);
+
+  async function chargerLicences() {
+    setLicences(await toutesLesLicences());
+  }
+
+  useEffect(() => {
+    (async () => {
+      setEquipes(await getEquipes());
+      setGymnastes(await getGymnastes());
+      setLicences(await toutesLesLicences());
+      setClubs(await getClubs());
+    })();
+    const v = localStorage.getItem(CLE_VUE);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (v === "equipes" || v === "individuelles") setVue(v);
+  }, []);
+
+  function choisirVue(v: Vue) {
+    setVue(v);
+    localStorage.setItem(CLE_VUE, v);
+  }
+
+  const parCible = useMemo(() => {
+    const m = new Map<string, LicenceStockee[]>();
+    for (const l of licences) m.set(l.cible, [...(m.get(l.cible) ?? []), l]);
+    return m;
+  }, [licences]);
+  const de = (c: CibleLicence) => parCible.get(cleCible(c)) ?? [];
+
+  const nomClub = (id: string) => clubs?.find((c) => c.id === id)?.nom ?? "Sans club";
+  const rang = (e: Equipe) => equipes.filter((x) => x.clubId === e.clubId).findIndex((x) => x.id === e.id) + 1;
+  const parNom = (a: Gymnaste, b: Gymnaste) => a.nom.localeCompare(b.nom, "fr") || a.prenom.localeCompare(b.prenom, "fr");
+  const nomComplet = (g: Gymnaste) => `${g.prenom} ${g.nom}`;
+
+  const equipesTriees = useMemo(() => [...equipes].sort((a, b) => a.nom.localeCompare(b.nom, "fr") || nomClub(a.clubId).localeCompare(nomClub(b.clubId), "fr")), [equipes, clubs]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Gymnastes qui ne sont dans aucune équipe : elles concourent en individuelle.
+  const individuelles = useMemo(() => gymnastes.filter((g) => !equipes.some((e) => e.gymnasteIds.includes(g.id))).sort(parNom), [gymnastes, equipes]);
+
+  const texte = recherche.trim().toLocaleLowerCase("fr");
+  const garder = (g: Gymnaste) => (!texte || nomComplet(g).toLocaleLowerCase("fr").includes(texte)) && (!manquantes || de({ genre: "gymnaste", id: g.id }).length === 0);
+  const avecLicence = gymnastes.filter((g) => de({ genre: "gymnaste", id: g.id }).length > 0).length;
+
+  const ouvrir = (titre: string) => (l: LicenceStockee) => setOuverte({ licence: l, titre });
+
+  return (
+    <div className="min-h-screen">
+      <header className="border-b border-border-subtle bg-surface/60 backdrop-blur">
+        <div className="mx-auto max-w-[1600px] px-6 py-5">
+          <Link href="/" className="accent-gradient-text text-sm font-medium">
+            ← Accueil
+          </Link>
+          <h1 className="mt-1 text-xl font-bold text-foreground">
+            <span className="accent-gradient-text">Licences</span>
+          </h1>
+        </div>
+      </header>
+      <main className="mx-auto max-w-5xl space-y-5 px-4 py-8 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className={`${onglets} w-full max-w-sm`}>
+            <button type="button" onClick={() => choisirVue("equipes")} className={ongletBouton(vue === "equipes")}>
+              Par équipe
+            </button>
+            <button type="button" onClick={() => choisirVue("individuelles")} className={ongletBouton(vue === "individuelles")}>
+              Individuelles ({individuelles.length})
+            </button>
+          </div>
+          {clubs !== null && gymnastes.length > 0 && (
+            <p className="text-sm text-muted">
+              <span className="font-semibold text-foreground">{avecLicence}</span> / {gymnastes.length} gymnastes avec licence
+            </p>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <input
+            type="search"
+            value={recherche}
+            onChange={(e) => setRecherche(e.target.value)}
+            placeholder="Rechercher une gymnaste…"
+            className="w-full max-w-xs rounded border border-border-strong bg-surface-alt px-3 py-2 text-sm text-foreground placeholder:text-muted focus:border-accent-solid focus:outline-none"
+          />
+          <label className="flex cursor-pointer items-center gap-2 text-sm text-muted">
+            <input type="checkbox" checked={manquantes} onChange={(e) => setManquantes(e.target.checked)} className="accent-[var(--color-accent-solid)]" />
+            Licences manquantes seulement
+          </label>
+        </div>
+        <p className="text-xs text-muted">Photos (JPEG, PNG, HEIC…) ou PDF. Tu peux aussi glisser les fichiers sur une ligne. Les licences restent sur cet appareil : la Sauvegarde sert à les transférer.</p>
+
+        {clubs === null ? (
+          <p className="text-sm text-muted">Chargement…</p>
+        ) : gymnastes.length === 0 ? (
+          <p className={vide}>Aucune gymnaste pour l’instant. Crée-en depuis l’accueil.</p>
+        ) : vue === "equipes" ? (
+          equipesTriees.length === 0 ? (
+            <p className={vide}>Aucune équipe. Les gymnastes sans équipe sont dans « Individuelles ».</p>
+          ) : (
+            equipesTriees.map((e) => {
+              const coul = couleurEquipe(e.nom, rang(e));
+              const membres = e.gymnasteIds
+                .map((id) => gymnastes.find((g) => g.id === id))
+                .filter((g): g is Gymnaste => !!g)
+                .sort(parNom);
+              const visibles = membres.filter(garder);
+              const nbAvec = membres.filter((g) => de({ genre: "gymnaste", id: g.id }).length > 0).length;
+              const cibleEquipe: CibleLicence = { genre: "equipe", id: e.id };
+              const montrerEquipe = !texte && !manquantes;
+              if (visibles.length === 0 && !montrerEquipe) return null;
+              return (
+                <section key={e.id} className={`rounded-xl border ${coul.border} bg-surface p-4`}>
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="flex items-center gap-2 text-base font-semibold text-foreground">
+                      <span className={`h-2.5 w-2.5 rounded-full ${coul.dot}`} />
+                      <span className={coul.text}>{e.nom}</span>
+                      <span className="text-sm font-normal text-muted">· {nomClub(e.clubId)}</span>
+                    </h2>
+                    <span className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${nbAvec === membres.length && membres.length > 0 ? "border-green-500/40 bg-green-500/10 text-green-300" : "border-border-strong text-muted"}`}>
+                      {nbAvec} / {membres.length} licences
+                    </span>
+                  </div>
+                  <div className="space-y-2">
+                    {montrerEquipe && (
+                      <LigneLicences
+                        cible={cibleEquipe}
+                        titre="★ Toute l’équipe"
+                        sousTitre="Un fichier groupé avec toutes les licences, si tu en as un"
+                        licences={de(cibleEquipe)}
+                        facultatif
+                        onAjoute={chargerLicences}
+                        onOuvrir={ouvrir(`${e.nom} · toute l’équipe`)}
+                      />
+                    )}
+                    {membres.length === 0 && <p className="text-sm text-muted">Aucune gymnaste dans cette équipe.</p>}
+                    {visibles.map((g) => (
+                      <LigneLicences
+                        key={g.id}
+                        cible={{ genre: "gymnaste", id: g.id }}
+                        titre={nomComplet(g)}
+                        sousTitre={g.anneeNaissance ? `Née en ${g.anneeNaissance}` : undefined}
+                        licences={de({ genre: "gymnaste", id: g.id })}
+                        onAjoute={chargerLicences}
+                        onOuvrir={ouvrir(nomComplet(g))}
+                      />
+                    ))}
+                  </div>
+                </section>
+              );
+            })
+          )
+        ) : individuelles.length === 0 ? (
+          <p className={vide}>Toutes les gymnastes sont dans une équipe : leurs licences sont dans « Par équipe ».</p>
+        ) : (
+          <section className="space-y-2 rounded-xl border border-border-subtle bg-surface p-4">
+            {individuelles.filter(garder).map((g) => (
+              <LigneLicences
+                key={g.id}
+                cible={{ genre: "gymnaste", id: g.id }}
+                titre={nomComplet(g)}
+                sousTitre={`${nomClub(g.clubId)}${g.anneeNaissance ? ` · née en ${g.anneeNaissance}` : ""}`}
+                licences={de({ genre: "gymnaste", id: g.id })}
+                onAjoute={chargerLicences}
+                onOuvrir={ouvrir(nomComplet(g))}
+              />
+            ))}
+            {individuelles.filter(garder).length === 0 && <p className="text-sm text-muted">Aucune gymnaste ne correspond.</p>}
+          </section>
+        )}
+      </main>
+      {ouverte && (
+        <Visionneuse
+          licence={ouverte.licence}
+          titre={ouverte.titre}
+          onFermer={() => setOuverte(null)}
+          onSupprime={async () => {
+            setOuverte(null);
+            await chargerLicences();
+          }}
+        />
+      )}
+    </div>
+  );
+}

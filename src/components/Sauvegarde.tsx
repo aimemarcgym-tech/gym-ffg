@@ -60,7 +60,7 @@ export default function Sauvegarde() {
       const s = await exporterSauvegarde();
       const resultat = await telechargerSauvegarde(s);
       if (resultat === "cancelled") return setMessage(null);
-      const detail = `${s.gymnastes?.length ?? 0} gymnaste(s), ${s.mouvements?.length ?? 0} mouvement(s), ${s.equipes?.length ?? 0} équipe(s), ${s.musiques?.length ?? 0} musique(s), ${s.photos?.length ?? 0} photo(s), ${s.videos?.length ?? 0} vidéo(s), ${s.resultats?.length ?? 0} document(s) de résultats`;
+      const detail = `${s.gymnastes?.length ?? 0} gymnaste(s), ${s.mouvements?.length ?? 0} mouvement(s), ${s.equipes?.length ?? 0} équipe(s), ${s.musiques?.length ?? 0} musique(s), ${s.photos?.length ?? 0} photo(s), ${s.videos?.length ?? 0} vidéo(s), ${s.resultats?.length ?? 0} document(s) de résultats, ${s.licences?.length ?? 0} licence(s)`;
       setMessage(
         resultat === "picked"
           ? `Sauvegarde enregistrée à l’emplacement choisi (${detail}).`
@@ -127,7 +127,7 @@ export default function Sauvegarde() {
     try {
       const c = await importerSauvegarde(enAttente);
       setMessage(
-        `Sauvegarde importée : ${c.gymnastes} gymnaste(s), ${c.mouvements} mouvement(s), ${c.clubs} club(s), ${c.equipes} équipe(s), ${c.musiques} musique(s), ${c.photos} photo(s), ${c.videos} vidéo(s), ${c.resultats} document(s) de résultats. Les données précédentes de cet appareil ont été remplacées.`,
+        `Sauvegarde importée : ${c.gymnastes} gymnaste(s), ${c.mouvements} mouvement(s), ${c.clubs} club(s), ${c.equipes} équipe(s), ${c.musiques} musique(s), ${c.photos} photo(s), ${c.videos} vidéo(s), ${c.resultats} document(s) de résultats, ${c.licences} licence(s). Les données précédentes de cet appareil ont été remplacées.`,
       );
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Échec de l’import.");

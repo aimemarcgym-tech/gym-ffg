@@ -14,6 +14,7 @@ const DEBUT = [
 const COMPETITION = [
   { href: "/competition/categories-age", label: "Catégories d’âges" },
   { href: "/competition/calendrier", label: "Calendrier" },
+  { href: "/competition/licences", label: "Licences" },
   { href: "/competition/musiques", label: "Musiques" },
   { href: "/competition/ordres-passage", label: "Ordres de passage" },
   { href: "/competition/programme", label: "Programme" },

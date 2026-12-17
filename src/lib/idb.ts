@@ -42,7 +42,19 @@ export interface ResultatStocke {
   createdAt: string;
 }
 
+// Licence (photo ou PDF) rattachée à une gymnaste ou à une équipe entière : même format de cible que les résultats.
+export interface LicenceStockee {
+  id: string;
+  cible: string;
+  fileName: string;
+  mimeType: string;
+  size: number;
+  blob: Blob;
+  createdAt: string;
+}
+
 interface Schema extends DBSchema {
+  licences: { key: string; value: LicenceStockee; indexes: { cible: string } };
   resultats: { key: string; value: ResultatStocke; indexes: { cible: string } };
   musiques: { key: string; value: MusiqueStockee; indexes: { gymnasteId: string } };
   photoAlbums: { key: string; value: AlbumMedia };
@@ -51,12 +63,12 @@ interface Schema extends DBSchema {
   videos: { key: string; value: MediaStocke; indexes: { albumId: string } };
 }
 
-// Les fichiers lourds (musiques, photos, vidéos, résultats) restent dans le navigateur (IndexedDB) et ne partent pas dans le cloud :
+// Les fichiers lourds (musiques, photos, vidéos, résultats, licences) restent dans le navigateur (IndexedDB) et ne partent pas dans le cloud :
 // l'export JSON manuel sert de sauvegarde et de transfert.
 let base: Promise<IDBPDatabase<Schema>> | null = null;
 
 export function getDb() {
-  base ??= openDB<Schema>("ffg-medias", 3, {
+  base ??= openDB<Schema>("ffg-medias", 4, {
     upgrade(db, ancienne) {
       if (ancienne < 1) db.createObjectStore("musiques", { keyPath: "id" }).createIndex("gymnasteId", "gymnasteId");
       if (ancienne < 2) {
@@ -66,6 +78,7 @@ export function getDb() {
         db.createObjectStore("videos", { keyPath: "id" }).createIndex("albumId", "albumId");
       }
       if (ancienne < 3) db.createObjectStore("resultats", { keyPath: "id" }).createIndex("cible", "cible");
+      if (ancienne < 4) db.createObjectStore("licences", { keyPath: "id" }).createIndex("cible", "cible");
     },
   });
   return base;
