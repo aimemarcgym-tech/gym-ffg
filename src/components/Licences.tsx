@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type TouchEvent as EvenementTactile } from "react";
 import Link from "next/link";
 import { ConfirmerEnLigne } from "@/components/EnLigne";
 import { useDialogues } from "@/components/Dialogues";
@@ -89,19 +89,67 @@ function Vignette({ licence, onOuvrir, onSupprime }: { licence: LicenceStockee; 
   );
 }
 
-// Aperçu en grand : photo affichée, PDF dans un cadre, avec ouvrir, télécharger, partager et supprimer.
-function Visionneuse({ licence, titre, onFermer, onSupprime }: { licence: LicenceStockee; titre: string; onFermer: () => void; onSupprime: () => void }) {
+type ElementDefile = { licence: LicenceStockee; titre: string };
+
+// Aperçu en grand de toutes les licences affichées : on passe de l'une à l'autre au doigt (mobile), avec ‹ › ou les flèches du clavier.
+function Visionneuse({ liste, index, onIndex, onFermer, onSupprime }: { liste: ElementDefile[]; index: number; onIndex: (i: number) => void; onFermer: () => void; onSupprime: () => void }) {
   const { informer } = useDialogues();
+  const { licence, titre } = liste[index];
   const url = useUrl(licence.blob);
   const [confirme, setConfirme] = useState(false);
+  const [decalage, setDecalage] = useState(0);
+  const [tactile, setTactile] = useState(false);
+  const depart = useRef<{ x: number; y: number; horizontal: boolean | null } | null>(null);
   const image = estImageAffichable(licence);
   const pdf = licence.mimeType === "application/pdf" || /\.pdf$/i.test(licence.fileName);
+  const avant = index > 0;
+  const apres = index < liste.length - 1;
 
   useEffect(() => {
-    const f = (e: KeyboardEvent) => e.key === "Escape" && onFermer();
+    // Sur un écran tactile, le cadre PDF capterait le doigt et empêcherait de passer à la licence suivante.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setTactile(window.matchMedia("(pointer: coarse)").matches);
+  }, []);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setConfirme(false);
+  }, [licence.id]);
+
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onFermer();
+      else if (e.key === "ArrowLeft" && avant) onIndex(index - 1);
+      else if (e.key === "ArrowRight" && apres) onIndex(index + 1);
+    };
     window.addEventListener("keydown", f);
     return () => window.removeEventListener("keydown", f);
-  }, [onFermer]);
+  }, [onFermer, onIndex, index, avant, apres]);
+
+  function debutDoigt(e: EvenementTactile) {
+    if (e.touches.length !== 1) return (depart.current = null);
+    depart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, horizontal: null };
+  }
+
+  function mouvementDoigt(e: EvenementTactile) {
+    const d = depart.current;
+    if (!d || e.touches.length !== 1) return;
+    const dx = e.touches[0].clientX - d.x;
+    const dy = e.touches[0].clientY - d.y;
+    if (d.horizontal === null && Math.abs(dx) + Math.abs(dy) > 8) d.horizontal = Math.abs(dx) > Math.abs(dy);
+    // Au bout de la liste, la photo résiste un peu au lieu de suivre le doigt.
+    if (d.horizontal) setDecalage((dx > 0 && !avant) || (dx < 0 && !apres) ? dx / 4 : dx);
+  }
+
+  function finDoigt() {
+    const d = depart.current;
+    depart.current = null;
+    if (d?.horizontal) {
+      if (decalage < -60 && apres) onIndex(index + 1);
+      else if (decalage > 60 && avant) onIndex(index - 1);
+    }
+    setDecalage(0);
+  }
 
   async function partager() {
     const f = new File([licence.blob], licence.fileName, { type: licence.mimeType });
@@ -109,33 +157,65 @@ function Visionneuse({ licence, titre, onFermer, onSupprime }: { licence: Licenc
   }
 
   const bouton = "rounded-md border border-border-strong px-3 py-1.5 text-xs font-medium text-foreground hover:border-accent-solid";
+  const fleche = "absolute top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-border-strong bg-surface/90 text-2xl leading-none text-foreground shadow hover:border-accent-solid";
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-black/85 p-3 sm:p-6" onClick={onFermer}>
       <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-3 overflow-hidden" onClick={(e) => e.stopPropagation()}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-white">{titre}</p>
             <p className="truncate text-xs text-muted" title={licence.fileName}>
               {licence.fileName} · {formatTaille(licence.size)}
             </p>
           </div>
-          <button type="button" onClick={onFermer} className="rounded-md border border-border-strong px-3 py-1.5 text-xs font-semibold text-foreground hover:border-accent-solid">
-            Fermer ✕
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            {liste.length > 1 && (
+              <span className="rounded-full border border-border-strong px-2.5 py-0.5 text-xs font-semibold text-foreground">
+                {index + 1} / {liste.length}
+              </span>
+            )}
+            <button type="button" onClick={onFermer} className="rounded-md border border-border-strong px-3 py-1.5 text-xs font-semibold text-foreground hover:border-accent-solid">
+              Fermer ✕
+            </button>
+          </div>
         </div>
-        <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-lg border border-border-subtle bg-surface">
-          {!url ? null : image ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={url} alt={licence.fileName} className="max-h-full max-w-full object-contain" />
-          ) : pdf ? (
-            <iframe src={url} title={licence.fileName} className="h-full w-full bg-white" />
-          ) : (
-            <p className="p-6 text-center text-sm text-muted">
-              Pas d’aperçu pour ce format ({extension(licence.fileName)}).
-              <br />
-              Ouvre-le ou télécharge-le avec les boutons ci-dessous.
-            </p>
+        <div
+          className="relative flex min-h-0 flex-1 touch-pan-y items-center justify-center overflow-hidden rounded-lg border border-border-subtle bg-surface"
+          onTouchStart={debutDoigt}
+          onTouchMove={mouvementDoigt}
+          onTouchEnd={finDoigt}
+          onTouchCancel={finDoigt}
+        >
+          <div
+            className={`flex h-full w-full items-center justify-center ${decalage === 0 ? "transition-transform duration-200" : ""}`}
+            style={{ transform: `translateX(${decalage}px)` }}
+          >
+            {!url ? null : image ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={url} alt={licence.fileName} draggable={false} className="max-h-full max-w-full select-none object-contain" />
+            ) : pdf && !tactile ? (
+              <iframe src={url} title={licence.fileName} className="h-full w-full bg-white" />
+            ) : (
+              <div className="flex flex-col items-center gap-3 p-6 text-center text-sm text-muted">
+                <svg viewBox="0 0 24 24" className="h-14 w-14" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
+                  <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+                  <path d="M14 3v5h5" />
+                </svg>
+                <p className="font-semibold text-foreground">{extension(licence.fileName)}</p>
+                {pdf ? <p>Touche « Ouvrir » pour lire le PDF.</p> : <p>Pas d’aperçu pour ce format. Ouvre-le ou télécharge-le avec les boutons ci-dessous.</p>}
+              </div>
+            )}
+          </div>
+          {avant && (
+            <button type="button" onClick={() => onIndex(index - 1)} aria-label="Licence précédente" className={`${fleche} left-2`}>
+              ‹
+            </button>
+          )}
+          {apres && (
+            <button type="button" onClick={() => onIndex(index + 1)} aria-label="Licence suivante" className={`${fleche} right-2`}>
+              ›
+            </button>
           )}
         </div>
         <div className="flex flex-wrap items-center justify-center gap-2">
@@ -265,7 +345,8 @@ export default function Licences() {
   const [vue, setVue] = useState<Vue>("equipes");
   const [recherche, setRecherche] = useState("");
   const [manquantes, setManquantes] = useState(false);
-  const [ouverte, setOuverte] = useState<{ licence: LicenceStockee; titre: string } | null>(null);
+  // Position, dans la liste des licences affichées, de celle ouverte en grand.
+  const [ouverte, setOuverte] = useState<number | null>(null);
 
   async function chargerLicences() {
     setLicences(await toutesLesLicences());
@@ -308,7 +389,26 @@ export default function Licences() {
   const garder = (g: Gymnaste) => (!texte || nomComplet(g).toLocaleLowerCase("fr").includes(texte)) && (!manquantes || de({ genre: "gymnaste", id: g.id }).length === 0);
   const avecLicence = gymnastes.filter((g) => de({ genre: "gymnaste", id: g.id }).length > 0).length;
 
-  const ouvrir = (titre: string) => (l: LicenceStockee) => setOuverte({ licence: l, titre });
+  // Toutes les licences visibles, dans l'ordre de la page : la visionneuse passe de l'une à l'autre.
+  const montrerEquipe = !texte && !manquantes;
+  const defile: ElementDefile[] = [];
+  if (vue === "equipes")
+    for (const e of equipesTriees) {
+      const visibles = e.gymnasteIds
+        .map((id) => gymnastes.find((g) => g.id === id))
+        .filter((g): g is Gymnaste => !!g)
+        .sort(parNom)
+        .filter(garder);
+      if (montrerEquipe) defile.push(...de({ genre: "equipe", id: e.id }).map((licence) => ({ licence, titre: `${e.nom} · toute l’équipe` })));
+      for (const g of visibles) defile.push(...de({ genre: "gymnaste", id: g.id }).map((licence) => ({ licence, titre: nomComplet(g) })));
+    }
+  else for (const g of individuelles.filter(garder)) defile.push(...de({ genre: "gymnaste", id: g.id }).map((licence) => ({ licence, titre: nomComplet(g) })));
+  const ouvrir = (titre: string) => (l: LicenceStockee) => {
+    const i = defile.findIndex((x) => x.licence.id === l.id && x.titre === titre);
+    setOuverte(i >= 0 ? i : null);
+  };
+  // Après une suppression, on reste sur la licence suivante (ou la dernière).
+  const indexOuvert = ouverte === null || defile.length === 0 ? null : Math.min(ouverte, defile.length - 1);
 
   return (
     <div className="min-h-screen">
@@ -371,7 +471,6 @@ export default function Licences() {
               const visibles = membres.filter(garder);
               const nbAvec = membres.filter((g) => de({ genre: "gymnaste", id: g.id }).length > 0).length;
               const cibleEquipe: CibleLicence = { genre: "equipe", id: e.id };
-              const montrerEquipe = !texte && !manquantes;
               if (visibles.length === 0 && !montrerEquipe) return null;
               return (
                 <section key={e.id} className={`rounded-xl border ${coul.border} bg-surface p-4`}>
@@ -433,16 +532,8 @@ export default function Licences() {
           </section>
         )}
       </main>
-      {ouverte && (
-        <Visionneuse
-          licence={ouverte.licence}
-          titre={ouverte.titre}
-          onFermer={() => setOuverte(null)}
-          onSupprime={async () => {
-            setOuverte(null);
-            await chargerLicences();
-          }}
-        />
+      {indexOuvert !== null && (
+        <Visionneuse liste={defile} index={indexOuvert} onIndex={setOuverte} onFermer={() => setOuverte(null)} onSupprime={chargerLicences} />
       )}
     </div>
   );
