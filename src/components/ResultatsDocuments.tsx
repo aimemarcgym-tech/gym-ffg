@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { ConfirmerEnLigne } from "@/components/EnLigne";
 import ChoixDate from "@/components/ChoixDate";
@@ -9,13 +10,90 @@ import { getClubs, getEquipes, getGymnastes, type Club, type Equipe, type Gymnas
 import { formatTaille } from "@/lib/format";
 import { partagerFichiers } from "@/lib/share";
 import { addResultat, deleteResultat, getResultats, setDateResultat, type CibleResultat } from "@/lib/resultats";
+import { estImageAffichable } from "@/lib/licences";
 import type { ResultatStocke } from "@/lib/idb";
+
+const estPdf = (d: { mimeType: string; fileName: string }) => d.mimeType === "application/pdf" || /\.pdf$/i.test(d.fileName);
+
+// Aperçu plein écran d'un PDF ou d'une image, sans quitter l'application. Échap ou le bouton retour du téléphone le ferment.
+function ApercuDocument({ doc, url, onFermer }: { doc: ResultatStocke; url: string; onFermer: () => void }) {
+  const [tactile, setTactile] = useState(false);
+  const fermer = useRef(onFermer);
+  useEffect(() => {
+    fermer.current = onFermer;
+  });
+
+  useEffect(() => {
+    // Sur un écran tactile, un PDF dans un cadre s'affiche mal (Android ne l'affiche pas du tout) : on propose de l'ouvrir.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setTactile(window.matchMedia("(pointer: coarse)").matches);
+    const clavier = (e: KeyboardEvent) => e.key === "Escape" && fermer.current();
+    window.addEventListener("keydown", clavier);
+    // Une étape d'historique : le bouton retour ferme l'aperçu au lieu de quitter la page.
+    let etape = true;
+    window.history.pushState({ ...window.history.state, ffgApercu: true }, "");
+    const retour = () => {
+      etape = false;
+      fermer.current();
+    };
+    window.addEventListener("popstate", retour);
+    const defilement = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", clavier);
+      window.removeEventListener("popstate", retour);
+      document.body.style.overflow = defilement;
+      if (etape) window.history.back();
+    };
+  }, []);
+
+  const bouton = "rounded-md border border-white/25 px-2.5 py-1 text-xs font-medium text-white hover:border-accent-solid";
+  return createPortal(
+    <div className="fixed inset-0 z-[100] flex flex-col bg-black/95" role="dialog" aria-modal="true" aria-label={doc.fileName}>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-2">
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold text-white" title={doc.fileName}>
+            {doc.fileName}
+          </p>
+          <p className="text-xs text-white/60">{formatTaille(doc.size)}</p>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <a href={url} target="_blank" rel="noopener" className={bouton}>
+            Ouvrir dans un onglet
+          </a>
+          <a href={url} download={doc.fileName} className={bouton}>
+            Télécharger
+          </a>
+          <button type="button" onClick={onFermer} aria-label="Fermer l’aperçu" className="ml-1 flex h-8 w-8 items-center justify-center rounded-full text-xl text-white/80 hover:bg-white/10 hover:text-white">
+            ×
+          </button>
+        </div>
+      </div>
+      <div className="flex min-h-0 flex-1 items-center justify-center p-2" onClick={(e) => e.target === e.currentTarget && onFermer()}>
+        {estImageAffichable(doc) ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={url} alt={doc.fileName} className="max-h-full max-w-full object-contain" />
+        ) : tactile ? (
+          <div className="text-center text-white/80">
+            <p className="text-5xl font-bold text-white/30">PDF</p>
+            <p className="mt-3 text-sm">Touche « Ouvrir dans un onglet » pour lire le PDF.</p>
+          </div>
+        ) : (
+          <iframe src={url} title={doc.fileName} className="h-full w-full rounded bg-white" />
+        )}
+      </div>
+    </div>,
+    document.body,
+  );
+}
 
 function DocumentCarte({ doc, onChange }: { doc: ResultatStocke; onChange: () => void }) {
   const { informer } = useDialogues();
   const [date, setDate] = useState(doc.date ?? "");
   const [confirme, setConfirme] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
+  const [apercu, setApercu] = useState(false);
+  const affichable = estPdf(doc) || estImageAffichable(doc);
 
   useEffect(() => {
     const u = URL.createObjectURL(doc.blob);
@@ -43,9 +121,15 @@ function DocumentCarte({ doc, onChange }: { doc: ResultatStocke; onChange: () =>
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface-alt/40 p-3">
       <div className="min-w-0">
-        <p className="truncate text-sm font-medium text-foreground" title={doc.fileName}>
-          {doc.fileName}
-        </p>
+        {affichable && url ? (
+          <button type="button" onClick={() => setApercu(true)} className="block max-w-full truncate text-left text-sm font-medium text-foreground hover:text-accent-solid hover:underline" title={`Afficher ${doc.fileName}`}>
+            {doc.fileName}
+          </button>
+        ) : (
+          <p className="truncate text-sm font-medium text-foreground" title={doc.fileName}>
+            {doc.fileName}
+          </p>
+        )}
         <div className="mt-1 flex items-center gap-1.5">
           <label className="text-xs text-muted">Date :</label>
           <ChoixDate valeur={date} onChange={changerDate} optionnel petit />
@@ -63,6 +147,11 @@ function DocumentCarte({ doc, onChange }: { doc: ResultatStocke; onChange: () =>
         />
       ) : (
         <div className="flex shrink-0 items-center gap-2">
+          {affichable && url && (
+            <button type="button" onClick={() => setApercu(true)} className="rounded-md bg-accent-solid px-2.5 py-1 text-xs font-semibold text-white hover:opacity-90">
+              Afficher
+            </button>
+          )}
           {url && (
             <a href={url} download={doc.fileName} className="rounded-md border border-border-strong px-2.5 py-1 text-xs font-medium text-foreground hover:border-accent-solid">
               Télécharger
@@ -76,6 +165,7 @@ function DocumentCarte({ doc, onChange }: { doc: ResultatStocke; onChange: () =>
           </button>
         </div>
       )}
+      {apercu && url && <ApercuDocument doc={doc} url={url} onFermer={() => setApercu(false)} />}
     </div>
   );
 }
