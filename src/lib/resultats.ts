@@ -1,4 +1,5 @@
 import { getDb, type ResultatStocke } from "@/lib/idb";
+import { resultatAjoute, resultatDateChangee, resultatsSupprimes } from "@/lib/sync-resultats";
 
 export type CibleResultat = { genre: "equipe" | "gymnaste"; id: string };
 
@@ -22,17 +23,22 @@ export async function addResultat(c: CibleResultat, fichier: File, date: string 
     createdAt: new Date().toISOString(),
   };
   await (await getDb()).put("resultats", r);
+  resultatAjoute();
   return r;
 }
 
 export async function setDateResultat(id: string, date: string): Promise<void> {
   const db = await getDb();
   const r = await db.get("resultats", id);
-  if (r) await db.put("resultats", { ...r, date: date || null });
+  if (!r) return;
+  const nouveau = { ...r, date: date || null, modifieLe: new Date().toISOString() };
+  await db.put("resultats", nouveau);
+  await resultatDateChangee(nouveau);
 }
 
 export async function deleteResultat(id: string): Promise<void> {
   await (await getDb()).delete("resultats", id);
+  resultatsSupprimes([id]);
 }
 
 // Suppression d'une équipe ou d'une gymnaste : ses documents partent avec elle.
@@ -40,9 +46,10 @@ export async function supprimerResultatsCible(c: CibleResultat): Promise<void> {
   const db = await getDb();
   const liste = await db.getAllFromIndex("resultats", "cible", cleCible(c));
   await Promise.all(liste.map((r) => db.delete("resultats", r.id)));
+  resultatsSupprimes(liste.map((r) => r.id));
 }
 
-// Sauvegarde : lecture et remplacement complets.
+// Sauvegarde : lecture et remplacement complets. Les documents importés repartent vers le cloud s'il ne les a pas déjà.
 export async function tousLesResultats(): Promise<ResultatStocke[]> {
   return (await getDb()).getAll("resultats");
 }
@@ -51,6 +58,7 @@ export async function remplacerResultats(liste: ResultatStocke[]): Promise<void>
   const db = await getDb();
   const tx = db.transaction("resultats", "readwrite");
   await tx.store.clear();
-  for (const r of liste) await tx.store.put(r);
+  for (const r of liste) await tx.store.put({ ...r, synchro: undefined });
   await tx.done;
+  resultatAjoute();
 }

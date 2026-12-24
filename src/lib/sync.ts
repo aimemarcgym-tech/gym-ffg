@@ -4,7 +4,8 @@ import type { Store } from "@/lib/data";
 
 // Synchronisation entre appareils : les données (clubs, équipes, gymnastes, mouvements, séances…) restent d'abord dans l'appareil
 // (rapide, marche sans réseau) puis sont recopiées dans Firestore, dans users/{uid}/donnees/{collection}, et reprises sur les autres appareils.
-// Les fichiers lourds (musiques, photos, vidéos, documents de résultats) restent sur l'appareil : la Sauvegarde sert à les transférer.
+// Les fichiers lourds (musiques, photos, vidéos, licences) restent sur l’appareil : la Sauvegarde sert à les transférer.
+// Les documents de résultats ont leur propre synchronisation (sync-resultats.ts).
 const COLLECTIONS = ["clubs", "gymnastes", "equipes", "individuelles", "mouvements", "instantanes", "seances", "suivis", "appels"] as const;
 type Nom = (typeof COLLECTIONS)[number];
 

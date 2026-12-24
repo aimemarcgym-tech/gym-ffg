@@ -10,6 +10,7 @@ import { formatTaille } from "@/lib/format";
 import { partagerFichiers } from "@/lib/share";
 import { addResultat, deleteResultat, getResultats, setDateResultat, type CibleResultat } from "@/lib/resultats";
 import { estImageAffichable } from "@/lib/licences";
+import { TAILLE_MAX_SYNCHRO } from "@/lib/sync-resultats";
 import type { ResultatStocke } from "@/lib/idb";
 
 const estPdf = (d: { mimeType: string; fileName: string }) => d.mimeType === "application/pdf" || /\.pdf$/i.test(d.fileName);
@@ -60,7 +61,16 @@ function DocumentCarte({ doc, onChange }: { doc: ResultatStocke; onChange: () =>
           <label className="text-xs text-muted">Date :</label>
           <ChoixDate valeur={date} onChange={changerDate} optionnel petit />
         </div>
-        <p className="mt-1 text-xs text-muted">{formatTaille(doc.size)}</p>
+        <p className="mt-1 text-xs text-muted">
+          {formatTaille(doc.size)}
+          {doc.size > TAILLE_MAX_SYNCHRO ? (
+            <span> · reste sur cet appareil (plus de 10 Mo)</span>
+          ) : doc.synchro ? (
+            <span className="text-success"> · synchronisé</span>
+          ) : (
+            <span> · en attente de synchronisation</span>
+          )}
+        </p>
       </div>
       {confirme ? (
         <ConfirmerEnLigne
@@ -107,6 +117,9 @@ function Documents({ cible, libelle }: { cible: CibleResultat; libelle: string }
 
   useEffect(() => {
     charger();
+    // Document reçu d'un autre appareil, envoyé ou supprimé ailleurs : on recharge la liste.
+    window.addEventListener("ffg:resultats", charger);
+    return () => window.removeEventListener("ffg:resultats", charger);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cible.genre, cible.id]);
 

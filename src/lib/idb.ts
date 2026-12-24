@@ -40,6 +40,9 @@ export interface ResultatStocke {
   blob: Blob;
   date: string | null;
   createdAt: string;
+  // Synchro entre appareils (sync-resultats.ts) : dernière modification (date du document) et document connu du cloud.
+  modifieLe?: string;
+  synchro?: boolean;
 }
 
 // Licence ou certificat médical (photo ou PDF) rattaché à une gymnaste ou à une équipe entière : même format de cible que les résultats.
