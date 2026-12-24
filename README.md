@@ -47,7 +47,7 @@ Données : `appels` dans le stockage (`{ equipeId, date, presences: { idGymnaste
 
 ## Résultats
 
-Sous-onglet Résultats de Compétition (`src/components/ResultatsDocuments.tsx`) : on choisit une équipe (toute l’équipe ou une gymnaste) ou une individuelle, puis on dépose des documents datés (PDF, Word, tableurs, images). Les PDF et les images ont un bouton « Afficher » (le nom du fichier l’ouvre aussi) : aperçu plein écran dans l’application, avec « Ouvrir dans un onglet » et « Télécharger » ; Échap, la croix, un clic à côté ou le bouton retour du téléphone le ferment. Sur écran tactile, un PDF ne s’affiche pas dans le cadre (Android ne le permet pas) : on l’ouvre dans un onglet. Les autres formats (Word, tableurs) se téléchargent. Les fichiers restent sur l’appareil (IndexedDB, magasin `resultats`) et partent dans la Sauvegarde.
+Sous-onglet Résultats de Compétition (`src/components/ResultatsDocuments.tsx`) : on choisit une équipe (toute l’équipe ou une gymnaste) ou une individuelle, puis on dépose des documents datés (PDF, Word, tableurs, images). Les PDF et les images ont un bouton « Afficher » (le nom du fichier fait de même) qui les ouvre dans un nouvel onglet du navigateur. Les autres formats (Word, tableurs) se téléchargent. Les fichiers restent sur l’appareil (IndexedDB, magasin `resultats`) et partent dans la Sauvegarde.
 
 ## Licences
 
